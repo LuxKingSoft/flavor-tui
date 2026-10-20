@@ -1,0 +1,38 @@
+# --- Prerequisites / Build ---
+build/
+builddir/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+Makefile
+compile_commands.json
+
+# --- Object files / Libraries ---
+*.o
+*.obj
+*.lo
+*.la
+*.a
+*.lib
+*.so
+*.so.*
+*.dll
+*.dylib
+*.exp
+*.pdb
+
+# --- Executables ---
+tui_demo
+form_demo
+flavorcurses
+*.exe
+*.out
+
+# --- Editor / IDE ---
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
