@@ -36,3 +36,4 @@ flavorcurses
 *.swo
 *~
 .DS_Store
+.kdev4
