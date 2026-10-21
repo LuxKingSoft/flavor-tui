@@ -4,24 +4,29 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* ------------------------------------------------------------------ */
+/*  Layout constants                                                   */
+/* ------------------------------------------------------------------ */
+
 /*
- * Minimum window width to display buttons.
+ * Minimum width to show the control buttons.
  *
- * Layout cost at the right edge:
- *   corner (1) + margin (1) + max [pad glyph pad] (3) + margin (1)
- *   + close [pad glyph pad] (3) + margin (1) + corner (1) = 11,
- * plus at least 4 cells of title on the left = 15.
+ * Why 15:
+ *   +-------------+-----------------------------+
+ *   | title (4)   | margin(1) max(3) margin(1) close(3) corner(1) |
+ *   +-------------+-----------------------------+
+ *
+ *   The title needs at least 4 cells to be readable.
+ *   The buttons + margins + corners take 11 cells.
+ *   4 + 11 = 15.
  */
 #define TUI_WINDOW_MIN_BUTTON_W 15
 
-/* Width of each control button: padding + glyph + padding. */
-#define TUI_WINDOW_BTN_W 3
+#define GLYPH_MAXIMIZE      0x25A1   /* □ */
+#define GLYPH_RESTORE       0x25A3   /* ▣ */
+#define GLYPH_CLOSE         0x2715   /* ✕ */
 
-#define GLYPH_MAXIMIZE      0x25A1
-#define GLYPH_RESTORE       0x25A3
-#define GLYPH_CLOSE         0x2715
-
-/* Forward declaration: used in tui_window_new() before its definition. */
+/* Forward declaration: used in tui_window_new() before its body. */
 static int window_handle_mouse(tui_widget *base, tui_mouse_event ev,
 							   int x, int y);
 
@@ -95,14 +100,15 @@ static char *local_strdup(const char *s)
 /* ------------------------------------------------------------------ */
 
 /*
- * resolve_style - Fill in DEFAULT fg/bg from the title bar when
- *                 hide_top_line = 1, or from the border when
- *                 hide_top_line = 0.
+ * resolve_style - Fill in DEFAULT fg/bg from the surrounding strip.
+ *
+ * Inheritance rules:
+ *   hide_top_line = 1 -> inherit from title_bar_style
+ *   hide_top_line = 0 -> inherit from border_style
  *
  * This is the single point where inheritance happens. Every draw
- * path funnels through it, so the rules stay consistent: a style
- * with fg/bg set explicitly always wins; a style with DEFAULT
- * inherits from the surrounding strip.
+ * path funnels through it, so the rules stay consistent: explicit
+ * colors always win; DEFAULT inherits.
  */
 static tui_style resolve_style(const tui_window *w, tui_style s)
 {
@@ -120,6 +126,34 @@ static tui_style resolve_style(const tui_window *w, tui_style s)
 /*  Title rendering                                                    */
 /* ------------------------------------------------------------------ */
 
+/*
+ * draw_title - Render the title in `area`, truncating from the left
+ *              with "..." when it does not fit.
+ *
+ * Truncation logic:
+ *
+ *   Title: "A very long window title"
+ *
+ *   Case 1: fits
+ *     +--------------------------------+
+ *     |      A very long window title  |
+ *     +--------------------------------+
+ *
+ *   Case 2: does not fit, area.w >= 4
+ *     +--------------------------------+
+ *     |           ...window title      |
+ *     +--------------------------------+
+ *
+ *   Case 3: does not fit, area.w < 4
+ *     +--------------------------------+
+ *     |           ...                  |
+ *     +--------------------------------+
+ *     (No room for "..." + text, so we clip from the start.)
+ *
+ * Why truncate from the left:
+ *   The end of a filename or path is usually the most meaningful
+ *   part. Browsers and file managers do the same.
+ */
 static void draw_title(tui_window *w, tui_canvas *c, tui_rect area,
 					   tui_style style)
 {
@@ -151,9 +185,24 @@ static void draw_title(tui_window *w, tui_canvas *c, tui_rect area,
 /*
  * button_at - Return the button under (x, y) or -1.
  *
- * Each button occupies three cells (padding, glyph, padding). All
- * three cells are clickable and all three participate in hover, so
- * the user does not have to hit the exact glyph column.
+ * Button positions:
+ *
+ *   The buttons are laid out from the right edge:
+ *
+ *     col w-1: corner
+ *     col w-2: margin
+ *     col w-3: close button (pad)
+ *     col w-4: close button (glyph)
+ *     col w-5: close button (pad)
+ *     col w-6: margin
+ *     col w-7: maximize button (pad)
+ *     col w-8: maximize button (glyph)
+ *     col w-9: maximize button (pad)
+ *     col w-10: margin
+ *
+ *   This is why the hit test checks:
+ *     x >= r.x + r.w - 9 && x <= r.x + r.w - 7  (maximize)
+ *     x >= r.x + r.w - 5 && x <= r.x + r.w - 3  (close)
  */
 static int button_at(const tui_window *w, int x, int y)
 {
@@ -161,11 +210,9 @@ static int button_at(const tui_window *w, int x, int y)
 	if (r.w < TUI_WINDOW_MIN_BUTTON_W) return -1;
 	if (y != r.y) return -1;
 
-	/* Maximize occupies cols w-9, w-8, w-7. */
 	if (x >= r.x + r.w - 9 && x <= r.x + r.w - 7)
 		return TUI_WINDOW_BTN_MAXIMIZE;
 
-	/* Close occupies cols w-5, w-4, w-3. */
 	if (x >= r.x + r.w - 5 && x <= r.x + r.w - 3)
 		return TUI_WINDOW_BTN_CLOSE;
 
@@ -183,18 +230,16 @@ static void draw_top_row(tui_window *w, tui_canvas *c)
 
 	if (r.w < 2) return;
 
-	/* Base strip: title bar background or border line. */
 	if (w->hide_top_line) {
-		if (w->hide_top_line) {
-			/* Full-width title bar: fill the entire row edge to edge
-			 * with title_bar_style. No border characters are drawn on
-			 * this row, so the title bar reads as a standalone strip
-			 * sitting above the frame. The vertical borders of the
-			 * frame start at row 1 (see draw_bottom_and_sides), not
-			 * here, so there is no visual discontinuity. */
-			tui_canvas_hline(c, r.x, r.y, r.w, ' ', w->title_bar_style);
-		}
+		/*
+		 * Modern layout: the entire row is the title bar. Fill it
+		 * edge-to-edge with title_bar_style. No border characters are
+		 * drawn on this row; the vertical sides start at row 1 (in
+		 * draw_bottom_and_sides), so there is no discontinuity.
+		 */
+		tui_canvas_hline(c, r.x, r.y, r.w, ' ', w->title_bar_style);
 	} else {
+		/* Classic layout: corners and a horizontal line. */
 		tui_canvas_put(c, r.x,           r.y, b.tl, w->border_style);
 		tui_canvas_put(c, r.x + r.w - 1, r.y, b.tr, w->border_style);
 		if (r.w > 2)
@@ -204,7 +249,7 @@ static void draw_top_row(tui_window *w, tui_canvas *c)
 
 	int has_btn = (r.w >= TUI_WINDOW_MIN_BUTTON_W);
 
-	/* Margin style: match the surrounding strip so gaps are invisible. */
+	/* Margins match the surrounding strip so gaps are invisible. */
 	tui_style margin_st = w->hide_top_line ? w->title_bar_style
 	: w->border_style;
 
@@ -212,17 +257,17 @@ static void draw_top_row(tui_window *w, tui_canvas *c)
 		int hover_max   = (w->hovered_button == TUI_WINDOW_BTN_MAXIMIZE);
 		int hover_close = (w->hovered_button == TUI_WINDOW_BTN_CLOSE);
 
-		tui_style max_st   = resolve_style(w,
-										   hover_max ? w->btn_maximize_style.hover
-										   : w->btn_maximize_style.normal);
+		tui_style max_st = resolve_style(w,
+										 hover_max ? w->btn_maximize_style.hover
+										 : w->btn_maximize_style.normal);
 		tui_style close_st = resolve_style(w,
 										   hover_close ? w->btn_close_style.hover
 										   : w->btn_close_style.normal);
 
-		/* Margin between title area and the first button. */
+		/* Margin between the title area and the first button. */
 		tui_canvas_put(c, r.x + r.w - 10, r.y, ' ', margin_st);
 
-		/* Maximize button: pad, glyph, pad (cols w-9..w-7). */
+		/* Maximize button: pad, glyph, pad. */
 		tui_canvas_put(c, r.x + r.w - 9, r.y, ' ', max_st);
 		unsigned max_cp = w->maximized ? GLYPH_RESTORE : GLYPH_MAXIMIZE;
 		tui_canvas_put(c, r.x + r.w - 8, r.y, max_cp, max_st);
@@ -231,21 +276,28 @@ static void draw_top_row(tui_window *w, tui_canvas *c)
 		/* Margin between the two buttons. */
 		tui_canvas_put(c, r.x + r.w - 6, r.y, ' ', margin_st);
 
-		/* Close button: pad, glyph, pad (cols w-5..w-3). */
+		/* Close button: pad, glyph, pad. */
 		tui_canvas_put(c, r.x + r.w - 5, r.y, ' ', close_st);
 		tui_canvas_put(c, r.x + r.w - 4, r.y, GLYPH_CLOSE, close_st);
 		tui_canvas_put(c, r.x + r.w - 3, r.y, ' ', close_st);
 
-		/* Margin between the close button and the right corner. */
+		/* Margin before the top-right corner. */
 		tui_canvas_put(c, r.x + r.w - 2, r.y, ' ', margin_st);
 
-		/* Title area: cols 1..w-11 (w-11 cells). */
-		tui_style title_st  = resolve_style(w, w->title_style);
+		/*
+		 * Title area: cols 1..w-11.
+		 *   The title must not overlap the margins or the buttons.
+		 *   The width is w - 11 because:
+		 *     - 1 cell for the left corner
+		 *     - 10 cells for the right side (margin + max + margin +
+		 *       close + margin + corner)
+		 */
+		tui_style title_st   = resolve_style(w, w->title_style);
 		tui_rect  title_area = tui_rect_make(r.x + 1, r.y, r.w - 11, 1);
 		draw_title(w, c, title_area, title_st);
 	} else {
-		/* Narrow: no buttons, wide title area. */
-		tui_style title_st  = resolve_style(w, w->title_style);
+		/* Narrow: no buttons, wider title area. */
+		tui_style title_st   = resolve_style(w, w->title_style);
 		tui_rect  title_area = tui_rect_make(r.x + 1, r.y, r.w - 2, 1);
 		draw_title(w, c, title_area, title_st);
 	}
@@ -287,9 +339,11 @@ static void window_draw(tui_widget *base, tui_canvas *c)
 		draw_bottom_and_sides(w, c);
 	}
 
-	/* NUEVO: Actualizar el rect de los hijos antes de dibujarlos.
-	* Si hay un solo hijo, ocupa todo el content_rect.
-	* (En el futuro, si usas layouts, el layout hará esto mismo). */
+	/*
+	 * Give every child the full content rect. Widgets that manage
+	 * their own layout (layout, form) will subdivide it further; a
+	 * bare child simply fills the whole interior.
+	 */
 	tui_rect content = tui_window_content_rect(w);
 	for (int i = 0; i < w->nchildren; i++) {
 		w->children[i]->rect = content;
@@ -302,13 +356,17 @@ static int window_handle_key(tui_widget *base, int key)
 	tui_window *w = (tui_window *)base;
 	if (w->closed) return 0;
 
-	/* 1. Darle la oportunidad al hijo enfocado primero */
+	/* Give the focused child first crack at the key. */
 	if (w->focused_index >= 0 && w->focused_index < w->nchildren) {
 		if (tui_widget_handle_key(w->children[w->focused_index], key))
 			return 1;
 	}
 
-	/* 2. Si el hijo no lo manejó y es Tab, rotar el foco entre hijos directos */
+	/*
+	 * If the child did not consume it and this is Tab, cycle focus
+	 * among direct children. Useful when the window has multiple
+	 * children and no container is managing focus.
+	 */
 	if (key == '\t') {
 		if (w->nchildren > 1) {
 			w->children[w->focused_index]->focused = 0;
@@ -337,22 +395,25 @@ tui_window *tui_window_new(void)
 	tui_window *w = calloc(1, sizeof(*w));
 	if (!w) return NULL;
 
-	w->base.vt.draw       = window_draw;
-	w->base.vt.handle_key = window_handle_key;
-    w->base.vt.handle_mouse = window_handle_mouse;
-	w->base.vt.destroy    = window_destroy;
+	w->base.vt.draw         = window_draw;
+	w->base.vt.handle_key   = window_handle_key;
+	w->base.vt.handle_mouse = window_handle_mouse;
+	w->base.vt.destroy      = window_destroy;
 
-	w->border            = tui_border_single();
-	w->border_style      = tui_style_default();
-	w->title_style       = tui_style_make(TUI_COLOR_DEFAULT,
-										  TUI_COLOR_DEFAULT,
-									   TUI_ATTR_BOLD);
-	w->title_bar_style   = tui_style_default();
-	w->background_style  = tui_style_default();
+	w->border           = tui_border_single();
+	w->border_style     = tui_style_default();
+	w->title_style      = tui_style_make(TUI_COLOR_DEFAULT,
+										 TUI_COLOR_DEFAULT,
+									  TUI_ATTR_BOLD);
+	w->title_bar_style  = tui_style_default();
+	w->background_style = tui_style_default();
 
-	/* Buttons default to bold text that inherits fg/bg from the bar.
-	 * Hover inverts the colors using A_REVERSE (ncurses swaps fg/bg
-	 * for the cell, so no explicit pair is needed). */
+	/*
+	 * Default button styles: bold normal text that inherits fg/bg
+	 * from the title bar, and inverted colors on hover. A_REVERSE is
+	 * free in this backend (it swaps fg/bg per cell), so the hover
+	 * effect costs no extra color pairs.
+	 */
 	tui_style btn_n = tui_style_make(TUI_COLOR_DEFAULT,
 									 TUI_COLOR_DEFAULT,
 								  TUI_ATTR_BOLD);
@@ -467,6 +528,7 @@ void tui_window_activate_button(tui_window *w, tui_window_button btn)
 {
 	if (!w || w->closed) return;
 
+	/* Custom handler first. */
 	switch (btn) {
 		case TUI_WINDOW_BTN_MAXIMIZE:
 			if (w->on_maximize) { w->on_maximize(w, w->on_maximize_user); return; }
@@ -476,8 +538,10 @@ void tui_window_activate_button(tui_window *w, tui_window_button btn)
 			break;
 	}
 
+	/* Default behavior. */
 	switch (btn) {
 		case TUI_WINDOW_BTN_MAXIMIZE:
+			/* No-op if the caller has not provided the screen size. */
 			if (w->screen_rect.w <= 0 || w->screen_rect.h <= 0) break;
 			if (!w->maximized) {
 				w->saved_rect = w->base.rect;
@@ -501,29 +565,36 @@ static int window_handle_mouse(tui_widget *base, tui_mouse_event ev,
 	tui_window *w = (tui_window *)base;
 	if (w->closed) return 0;
 
-	/* 1. Check our own buttons. */
 	int hit = button_at(w, x, y);
+
 	if (ev == TUI_MOUSE_EVENT_MOVE) {
 		int old = w->hovered_button;
 		w->hovered_button = hit;
 		int redraw = (old != hit);
 
-		/* 2. Route to children. */
 		for (int i = 0; i < w->nchildren; i++) {
 			if (tui_widget_handle_mouse(w->children[i], ev, x, y))
 				redraw = 1;
 		}
 		return redraw;
-	} else if (ev == TUI_MOUSE_EVENT_CLICK) {
-		if (hit >= 0) {
-			tui_window_activate_button(w, hit);
-			return 1;
-		}
+	}
 
+	if (ev == TUI_MOUSE_EVENT_CLICK && hit >= 0) {
+		tui_window_activate_button(w, hit);
+		return 1;
+	}
+
+	/*
+	 * Click outside our buttons: give focus to the child under the
+	 * pointer, then forward the event. This is what makes clicking
+	 * a list inside a window behave as expected.
+	 */
+	if (ev == TUI_MOUSE_EVENT_CLICK) {
 		for (int i = 0; i < w->nchildren; i++) {
 			if (tui_rect_contains(w->children[i]->rect, x, y)) {
 				if (w->focused_index != i) {
-					if (w->focused_index >= 0 && w->focused_index < w->nchildren)
+					if (w->focused_index >= 0 &&
+						w->focused_index < w->nchildren)
 						w->children[w->focused_index]->focused = 0;
 					w->focused_index = i;
 					w->children[i]->focused = 1;
@@ -533,14 +604,19 @@ static int window_handle_mouse(tui_widget *base, tui_mouse_event ev,
 		}
 	}
 
-	/* Route click to children if not on our buttons. */
 	for (int i = 0; i < w->nchildren; i++) {
 		if (tui_widget_handle_mouse(w->children[i], ev, x, y))
 			return 1;
 	}
-
 	return 0;
 }
 
-int tui_window_is_maximized(const tui_window *w) { return w ? w->maximized : 0; }
-int tui_window_is_closed   (const tui_window *w) { return w ? w->closed    : 0; }
+int tui_window_is_maximized(const tui_window *w)
+{
+	return w ? w->maximized : 0;
+}
+
+int tui_window_is_closed(const tui_window *w)
+{
+	return w ? w->closed : 0;
+}

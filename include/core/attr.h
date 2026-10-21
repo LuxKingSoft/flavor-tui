@@ -1,17 +1,27 @@
-#ifndef TUI_ATTR_H
-#define TUI_ATTR_H
+#ifndef FLAVOR_ATTR_H
+#define FLAVOR_ATTR_H
 
 /*
- * tui/attr.h - Portable text attributes.
+ * core/attr.h - Portable text attributes and colors.
  *
- * The toolkit does not expose ncurses' A_* macros directly. Callers
- * use these enum values, and the ncurses backend maps them to the
- * corresponding attributes. This keeps widget code free of <ncurses.h>
- * and makes it testable with a headless backend.
+ * The toolkit deliberately does not expose ncurses' A_* macros. Widget
+ * code uses these enum values, and the backend maps them to whatever
+ * the underlying terminal library provides. This keeps every widget
+ * free of <ncurses.h> and allows a headless backend for tests.
  *
- * Colors are indexed in the 256-color palette when available, and
- * fall back to the 8-color palette otherwise. The special value
- * TUI_COLOR_DEFAULT means "use the terminal's default fg/bg".
+ * Colors:
+ *   - Indices 0..7   : the eight standard ANSI colors.
+ *   - Indices 8..15  : their bright variants (terminal-dependent).
+ *   - Indices 16..255: the 256-color palette (terminal-dependent).
+ *   - TUI_COLOR_DEFAULT (-1): terminal's default fg or bg.
+ *
+ *   The backend transparently falls back to fewer colors on terminals
+ *   that do not support the full 256-color palette.
+ *
+ * Attributes:
+ *   TUI_ATTR_REVERSE is the only one that can be implemented without
+ *   extra color pairs: the backend simply swaps fg and bg for the
+ *   cells it draws. This makes it cheap for hover states.
  */
 
 typedef enum {
@@ -19,7 +29,7 @@ typedef enum {
 	TUI_ATTR_BOLD      = 1 << 0,
 	TUI_ATTR_DIM       = 1 << 1,
 	TUI_ATTR_UNDERLINE = 1 << 2,
-	TUI_ATTR_REVERSE   = 1 << 3,   /* swap fg/bg                    */
+	TUI_ATTR_REVERSE   = 1 << 3,   /* swap fg and bg               */
 	TUI_ATTR_BLINK     = 1 << 4,
 	TUI_ATTR_ITALIC    = 1 << 5
 } tui_attr;
@@ -27,10 +37,12 @@ typedef enum {
 #define TUI_COLOR_DEFAULT (-1)
 
 /*
- * tui_style - Combination of fg/bg colors and attributes.
+ * tui_style - Combination of foreground color, background color, and
+ *             text attributes.
  *
- * Passed by value. The backend caches pairs internally, so setting
- * the same (fg, bg) repeatedly is cheap.
+ * Passed by value throughout the toolkit. The backend maintains an
+ * internal cache of (fg, bg) pairs, so applying the same style to
+ * many cells is nearly free after the first call.
  */
 typedef struct {
 	int      fg;          /* palette index, or TUI_COLOR_DEFAULT */
@@ -38,6 +50,9 @@ typedef struct {
 	unsigned attrs;       /* bitwise OR of tui_attr values       */
 } tui_style;
 
+/*
+ * tui_style_make - Construct a style from its three components.
+ */
 static inline tui_style tui_style_make(int fg, int bg, unsigned attrs)
 {
 	tui_style s;
@@ -47,9 +62,19 @@ static inline tui_style tui_style_make(int fg, int bg, unsigned attrs)
 	return s;
 }
 
+/*
+ * tui_style_default - A style that inherits everything from the
+ *                     terminal's defaults: default fg, default bg,
+ *                     no attributes.
+ *
+ * Useful as a neutral starting point and as the "unset" sentinel for
+ * widgets that inherit from their surroundings (e.g., a window's
+ * title_style inherits from the title bar when left as default).
+ */
 static inline tui_style tui_style_default(void)
 {
-	return tui_style_make(TUI_COLOR_DEFAULT, TUI_COLOR_DEFAULT, TUI_ATTR_NONE);
+	return tui_style_make(TUI_COLOR_DEFAULT, TUI_COLOR_DEFAULT,
+						  TUI_ATTR_NONE);
 }
 
-#endif /* TUI_ATTR_H */
+#endif /* FLAVOR_ATTR_H */

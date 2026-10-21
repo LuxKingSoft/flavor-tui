@@ -1,79 +1,88 @@
-#ifndef TUI_WINDOW_H
-#define TUI_WINDOW_H
+#ifndef FLAVOR_WINDOW_H
+#define FLAVOR_WINDOW_H
 
 #include "core/error.h"
 #include "border.h"
 #include "widget.h"
 
 /*
- * tui/window.h - Framed container with configurable title bar.
+ * widget/window.h - Framed container with configurable title bar.
+ *
+ * A window is the top-level container. It draws a border (optional),
+ * a title bar (optional, on the top row), two control buttons
+ * (maximize and close), and zero or more children laid out by the
+ * application (via their own rect fields or a layout widget).
  *
  * Layouts:
  *   hide_top_line = 0 (classic)
  *     The top row is a border line; the title and buttons overdraw it.
  *
  *   hide_top_line = 1 (modern)
- *     The top row is a solid title bar. The title and buttons sit on
- *     it with title_bar_style.bg as background. This is the layout
- *     where title_bar_style, per-button styles and hover make sense.
+ *     The top row is a solid title bar. No border characters are
+ *     drawn on this row; the bar fills edge to edge with
+ *     title_bar_style.bg. The vertical borders start at row 1, so
+ *     there is no visual discontinuity.
  *
- * Colours:
- *   title_bar_style.fg -> title text and default button text
- *   title_bar_style.bg -> title bar background (and default button bg)
+ * Style inheritance:
+ *   Widgets inherit fg/bg from their surroundings when a field is
+ *   left at TUI_COLOR_DEFAULT:
+ *     - hide_top_line = 1: inherit from title_bar_style
+ *     - hide_top_line = 0: inherit from border_style
  *
- *   title_style        -> overrides for the title text only
- *   btn_maximize_style -> {normal, hover} for the maximize button
- *   btn_close_style    -> {normal, hover} for the close button
+ *   This applies to title_style, btn_maximize_style, btn_close_style,
+ *   and the margins between the title and the buttons. Explicit
+ *   colors always win over inheritance.
  *
- *   In any of the above, a field set to TUI_COLOR_DEFAULT inherits
- *   from title_bar_style when hide_top_line = 1, and is left as-is
- *   (terminal default) when hide_top_line = 0.
- *
- / **
  * Buttons:
- *   [ □ ]  maximize / restore (swap rect with screen_rect)
- *   [ ✕ ]  close             (hide the whole window)
+ *   [ □ / ▣ ]  maximize / restore (swap rect with screen_rect)
+ *   [ ✕ ]      close             (hide the whole window)
  *
- *   Each button occupies three cells: one padding cell on each side
- *   of the glyph. This gives it the visual weight of a small framed
- *   control instead of a bare symbol, and enlarges the click target.
- *   The whole three-cell block reacts to hover as a single unit.
+ *   Each button is three cells wide (padding, glyph, padding). The
+ *   whole three-cell block is clickable and participates in hover as
+ *   a single unit, so the user does not need pixel-perfect aim.
  *
- *   Each button can be overridden with a custom callback via
- *   tui_window_set_action(). When the callback is NULL (default),
- *   the built-in behaviour above applies.
+ *   Buttons appear only when the window is at least
+ *   TUI_WINDOW_MIN_BUTTON_W cells wide. Below that, the title gets
+ *   the full width and the buttons are omitted.
+ *
+ * Custom actions:
+ *   tui_window_set_action() installs a callback that replaces the
+ *   default behavior for a given button. Passing NULL restores the
+ *   default behavior.
  *
  * Mouse:
- *   tui_window_handle_mouse() reacts to two events:
+ *   window_handle_mouse (registered in the vtable) processes:
+ *     TUI_MOUSE_EVENT_MOVE    updates hover state for the buttons
+ *     TUI_MOUSE_EVENT_CLICK   fires the action of the button under
+ *                             (x, y), if any
  *
- *     TUI_MOUSE_EVENT_MOVE   updates which button is hovered. Pass
- *                            every motion event, even when the
- *                            coordinates fall outside the window;
- *                            that is how hover is cleared when the
- *                            pointer leaves.
- *
- *     TUI_MOUSE_EVENT_CLICK  fires the action of the button under
- *                            (x, y), if any. Ignored when the click
- *                            does not land on a button.
- *
- *   The demo wires this to ncurses' KEY_MOUSE + getmouse(). See the
- *   tui_demo.c file for the one-time mousemask() setup.
+ *   Other events are forwarded to children so nested widgets (lists,
+ *   forms, ...) receive mouse input as expected.
  */
 
 typedef struct tui_window tui_window;
 
+/*
+ * tui_window_button - Identifies the two control buttons.
+ */
 typedef enum {
 	TUI_WINDOW_BTN_MAXIMIZE,
 	TUI_WINDOW_BTN_CLOSE
 } tui_window_button;
 
+/*
+ * tui_window_action_fn - Callback invoked when a button is activated.
+ *
+ *   self : the window that owns the button
+ *   user : the pointer registered via tui_window_set_action()
+ */
 typedef void (*tui_window_action_fn)(tui_window *self, void *user);
 
 /*
  * tui_button_style - Normal and hover styles for a window button.
  *
  * Both fields may leave fg/bg at TUI_COLOR_DEFAULT to inherit from
- * the surrounding title bar or border. Common patterns:
+ * the title bar (or border, in classic mode). Common patterns:
  *
  *   inherit + bold                : {DEFAULT, DEFAULT, BOLD}
  *   inherit + bold, hover invert  : normal BOLD, hover BOLD | REVERSE
@@ -91,45 +100,58 @@ struct tui_window {
 	tui_style        border_style;
 	tui_style        background_style;
 
-	/* --- Title bar and text styles ------------------------------ */
-	tui_style        title_bar_style;   /* bar bg, fallback fg        */
-	tui_style        title_style;       /* overrides for title text   */
+	/* --- Title bar and text styles ------------------------------- */
+	tui_style        title_bar_style;   /* bar background + fallback fg */
+	tui_style        title_style;       /* overrides for the title text */
 
-	/* --- Per-button styles -------------------------------------- */
+	/* --- Per-button styles --------------------------------------- */
 	tui_button_style btn_maximize_style;
 	tui_button_style btn_close_style;
 
-	/* --- Content ------------------------------------------------ */
-	char        *title;                 /* owned; NULL for no title   */
+	/* --- Content ------------------------------------------------- */
+	char        *title;                 /* owned; NULL for no title     */
 	tui_widget **children;
 	int          nchildren;
 	int          cap;
-	int          focused_index;         /* -1 = none                  */
+	int          focused_index;         /* -1 = no child focused        */
 
-	/* --- Window state ------------------------------------------- */
-	int          maximized;
-	int          closed;
-	int          hide_top_line;
-	tui_rect     saved_rect;
-	tui_rect     screen_rect;
+	/* --- Window state -------------------------------------------- */
+	int          maximized;             /* rect swapped with screen_rect */
+	int          closed;                /* hidden; caller may free      */
+	int          hide_top_line;         /* modern title bar layout      */
+	tui_rect     saved_rect;            /* rect before maximize         */
+	tui_rect     screen_rect;           /* target for maximize          */
 
-	/* --- Hover state -------------------------------------------- */
-	int          hovered_button;        /* TUI_WINDOW_BTN_* or -1     */
+	/* --- Hover state --------------------------------------------- */
+	int          hovered_button;        /* TUI_WINDOW_BTN_* or -1       */
 
-	/* --- Per-button actions ------------------------------------- */
+	/* --- Per-button actions -------------------------------------- */
 	tui_window_action_fn on_maximize;
 	tui_window_action_fn on_close;
 	void                *on_maximize_user;
 	void                *on_close_user;
 };
 
+/*
+ * tui_window_new - Allocate an empty window.
+ * Returns NULL on OOM. Release with tui_widget_destroy().
+ */
 tui_window *tui_window_new(void);
 
+/*
+ * tui_window_set_border - Configure the frame and title.
+ * `style` is copied by value; `title` is copied into an owned string
+ * (may be NULL to clear).
+ */
 void tui_window_set_border(tui_window *w,
 						   tui_border_style style,
 						   tui_style border_color,
 						   const char *title);
 
+/*
+ * tui_window_set_background - Fill style for the interior.
+ * Pass tui_style_default() to inherit from the terminal.
+ */
 void tui_window_set_background(tui_window *w, tui_style bg);
 
 /*
@@ -137,48 +159,68 @@ void tui_window_set_background(tui_window *w, tui_style bg);
  *                                  the title bar row.
  *
  * Only takes visible effect when hide_top_line = 1. In classic mode
- * the top row is a border, not a title bar, so this style is unused.
+ * the top row is a border, so this style is unused.
  */
 void tui_window_set_title_bar_style(tui_window *w, tui_style s);
 
 /*
  * tui_window_set_button_style - Per-button normal and hover styles.
  *
- * Passing tui_style_default() for either resets that state to
- * "inherit from title bar / border with BOLD". To reset both at once,
- * pass the following for normal and hover respectively:
- *
- *   normal : {DEFAULT, DEFAULT, TUI_ATTR_BOLD}
- *   hover  : {DEFAULT, DEFAULT, TUI_ATTR_BOLD | TUI_ATTR_REVERSE}
+ * Passing tui_style_default() for either field resets that state to
+ * the default: inherit from title bar / border with BOLD.
  */
 void tui_window_set_button_style(tui_window *w, tui_window_button btn,
 								 tui_style normal, tui_style hover);
 
+/*
+ * tui_window_add_child - Append a child widget.
+ *
+ * The window does not take ownership of the child. The caller must
+ * destroy each child separately (or before destroying the window).
+ * Returns FLV_OK, FLV_INVALID_ARG, or FLV_NO_MEMORY.
+ */
 flavor_error tui_window_add_child(tui_window *w, tui_widget *child);
 
+/*
+ * tui_window_content_rect - The interior rect (border subtracted).
+ * Children positioned manually should use this as their reference.
+ */
 tui_rect tui_window_content_rect(const tui_window *w);
 
+/*
+ * tui_window_set_screen_rect - Tell the window the full screen size.
+ *
+ * Required for the maximize button: without it, MAXIMIZE does nothing
+ * (the toggle is silently ignored). Call once after creating the
+ * window and again whenever the terminal is resized.
+ */
 void tui_window_set_screen_rect(tui_window *w, tui_rect screen);
 
+/*
+ * tui_window_set_hide_top_line - Toggle the modern title bar layout.
+ *
+ *   0 (default) : corners and horizontal line on the top row
+ *   1           : solid title bar, no top border characters
+ */
 void tui_window_set_hide_top_line(tui_window *w, int hide);
 
+/*
+ * tui_window_set_action - Install a custom handler for a button.
+ * Passing NULL restores the built-in behavior.
+ */
 void tui_window_set_action(tui_window *w, tui_window_button btn,
 						   tui_window_action_fn fn, void *user);
 
+/*
+ * tui_window_activate_button - Fire a button's action programmatically.
+ *
+ * Runs the custom handler if one is installed; otherwise applies the
+ * default behavior described in the header comment. Safe with NULL.
+ */
 void tui_window_activate_button(tui_window *w, tui_window_button btn);
 
-/*
- * tui_window_handle_mouse - Route a mouse event to the window.
- *
- * Returns 1 if a redraw is needed (hover changed, or a button was
- * activated), 0 otherwise. Always call this for MOVE events, even
- * when (x, y) is outside the window; that is how hover is cleared
- * when the pointer moves away.
- */
-//int tui_window_handle_mouse(tui_window *w, tui_mouse_event ev,
-//							int x, int y);
-
+/* State queries. Safe with NULL. */
 int tui_window_is_maximized(const tui_window *w);
 int tui_window_is_closed(const tui_window *w);
 
-#endif /* TUI_WINDOW_H */
+#endif /* FLAVOR_WINDOW_H */

@@ -1,7 +1,35 @@
-#ifndef TUI_SCROLLBAR_H
-#define TUI_SCROLLBAR_H
+#ifndef FLAVOR_SCROLLBAR_H
+#define FLAVOR_SCROLLBAR_H
 
 #include "widget.h"
+
+/*
+ * widget/scrollbar.h - Standalone scrollbar widget.
+ *
+ * A scrollbar is a thin widget that visualizes a scrollable range
+ * (content larger than the viewport) and translates mouse gestures
+ * into offset changes. It is intentionally independent of any
+ * specific container: a list, a text area, a scrollable window, or a
+ * terminal multiplexer can all embed it.
+ *
+ * Interaction model:
+ *   - Click on the up/down arrows: scroll by one line.
+ *   - Click on the track above/below the thumb: page up / page down.
+ *   - Press on the thumb and drag: continuous proportional scroll.
+ *   - Hover on any part updates the visual state.
+ *
+ *   The scrollbar never handles keyboard input. The owning widget is
+ *   responsible for arrow / page / home / end keys and must call
+ *   tui_scrollbar_set_state() before each draw to keep the visuals
+ *   in sync with the offset.
+ *
+ * State ownership:
+ *   The scrollbar does not own the content. It receives total,
+ *   visible, and offset through tui_scrollbar_set_state(). When the
+ *   user interacts, it calls the registered callback with the new
+ *   offset; the owning widget applies it to its own state and next
+ *   draw picks up the change.
+ */
 
 typedef enum {
 	TUI_SCROLLBAR_VERTICAL,
@@ -9,8 +37,15 @@ typedef enum {
 } tui_scrollbar_orientation;
 
 /*
- * Callback invocado cuando el usuario interactúa con la barra.
- * - new_offset: la nueva posición superior (scroll_top) sugerida.
+ * tui_scroll_cb - Callback invoked when the user changes the offset.
+ *
+ *   user       : pointer registered at construction time
+ *   new_offset : the requested top of the viewport (>= 0)
+ *
+ * The owning widget is responsible for clamping `new_offset` to its
+ * own valid range. The scrollbar already clamps to [0, total - visible]
+ * before invoking the callback, so additional clamping is only needed
+ * if the widget has a different range than the one it reported.
  */
 typedef void (*tui_scroll_cb)(void *user, int new_offset);
 
@@ -18,30 +53,47 @@ typedef struct tui_scrollbar {
 	tui_widget base;
 	tui_scrollbar_orientation orientation;
 
-	/* Estado del contenido (inyectado por el dueño) */
-	int total;
-	int visible;
-	int offset;
+	/* --- Range, injected by the owner ---------------------------- */
+	int total;      /* total number of items / lines in the content */
+	int visible;    /* number of items / lines currently visible    */
+	int offset;     /* current top of the viewport                  */
 
-	/* Estado interno */
+	/* --- Drag state --------------------------------------------- */
 	int is_dragging;
-	int drag_start_y;
-	int drag_start_offset;
-	int hover_part; /* 0=none, 1=up, 2=down, 3=thumb */
+	int drag_start_y;         /* pointer position at PRESS          */
+	int drag_start_offset;    /* offset at PRESS, for delta math    */
 
+	/* --- Hover state -------------------------------------------- */
+	int hover_part;           /* 0=none, 1=up, 2=down, 3=thumb      */
+
+	/* --- Styles -------------------------------------------------- */
 	tui_style track_style;
 	tui_style thumb_style;
 	tui_style btn_style;
 	tui_style btn_hover_style;
 
+	/* --- Callback ------------------------------------------------ */
 	tui_scroll_cb on_scroll;
 	void         *on_scroll_user;
 } tui_scrollbar;
 
+/*
+ * tui_scrollbar_new - Allocate a scrollbar.
+ *
+ * `cb` is called whenever the user changes the offset. `user` is
+ * passed through unchanged. Returns NULL on OOM.
+ */
 tui_scrollbar *tui_scrollbar_new(tui_scrollbar_orientation dir,
 								 tui_scroll_cb cb, void *user);
 
-/* El dueño llama a esto antes de dibujar para mantener el estado sincronizado */
-void tui_scrollbar_set_state(tui_scrollbar *sb, int total, int visible, int offset);
+/*
+ * tui_scrollbar_set_state - Synchronize the scrollbar with its owner.
+ *
+ * Must be called before every draw, after the owner has updated its
+ * own offset in response to keyboard input or application logic.
+ * Without this call, the scrollbar's thumb would be stale.
+ */
+void tui_scrollbar_set_state(tui_scrollbar *sb, int total, int visible,
+							 int offset);
 
-#endif /* TUI_SCROLLBAR_H */
+#endif /* FLAVOR_SCROLLBAR_H */

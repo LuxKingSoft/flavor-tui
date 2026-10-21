@@ -1,16 +1,25 @@
-#ifndef TUI_RECT_H
-#define TUI_RECT_H
+#ifndef FLAVOR_RECT_H
+#define FLAVOR_RECT_H
 
 /*
- * tui/rect.h - Integer rectangle used to describe widget geometry.
+ * core/rect.h - Integer rectangle used to describe widget geometry.
  *
- * A rect is expressed in terminal cells: x and y are the top-left
- * corner (0-based, absolute screen coordinates), w and h are the size
- * in cells. Negative w or h are invalid and treated as zero by the
- * drawing helpers.
+ * A rect is expressed in terminal cells:
+ *   x, y : top-left corner, in absolute screen coordinates (0-based)
+ *   w, h : size in cells. Negative values are clamped to zero by the
+ *          helpers below.
  *
- * Rects are passed by value: they are 16 bytes, trivially copyable,
- * and copy is cheaper than pointer indirection at this size.
+ * Why pass by value:
+ *   A rect is 16 bytes, trivially copyable, and smaller than a pointer
+ *   plus the cost of indirection. Passing by value is both faster and
+ *   easier to reason about (no aliasing, no lifetime concerns).
+ *
+ * Coordinate system:
+ *   All coordinates are absolute (relative to the top-left of the
+ *   terminal), not relative to the parent widget. Widgets that want
+ *   to draw relative to their own origin must add their rect.x/rect.y
+ *   themselves. This keeps the contract simple: a single, flat
+ *   coordinate space shared by every widget and the canvas.
  */
 
 typedef struct {
@@ -20,7 +29,10 @@ typedef struct {
 	int h;
 } tui_rect;
 
-/* Construct a rect. Returns a zero-size rect if w or h are negative. */
+/*
+ * tui_rect_make - Construct a rect.
+ * Negative w or h are clamped to zero. Does not affect x or y.
+ */
 static inline tui_rect tui_rect_make(int x, int y, int w, int h)
 {
 	tui_rect r;
@@ -31,7 +43,12 @@ static inline tui_rect tui_rect_make(int x, int y, int w, int h)
 	return r;
 }
 
-/* Shrink `r` by `n` cells on every side. Clamps to zero. */
+/*
+ * tui_rect_inset - Shrink `r` by `n` cells on every side.
+ *
+ * Useful for computing a content rect from a framed rect, or for
+ * padding. Clamps to zero size if the inset exceeds the rect.
+ */
 static inline tui_rect tui_rect_inset(tui_rect r, int n)
 {
 	r.x += n;
@@ -43,14 +60,23 @@ static inline tui_rect tui_rect_inset(tui_rect r, int n)
 	return r;
 }
 
-/* True if (px, py) falls inside `r`. */
+/*
+ * tui_rect_contains - True if (px, py) falls inside `r`.
+ *
+ * Half-open interval on both axes: the left and top edges are inside,
+ * the right and bottom edges are outside. This matches the usual
+ * convention for cell grids and avoids double-counting at boundaries.
+ */
 static inline int tui_rect_contains(tui_rect r, int px, int py)
 {
 	return px >= r.x && px < r.x + r.w &&
-		py >= r.y && py < r.y + r.h;
+	py >= r.y && py < r.y + r.h;
 }
 
-/* Intersection of two rects. Returns a zero-size rect if disjoint. */
+/*
+ * tui_rect_intersect - Intersection of two rects.
+ * Returns a zero-size rect if the rects are disjoint.
+ */
 static inline tui_rect tui_rect_intersect(tui_rect a, tui_rect b)
 {
 	int x0 = a.x > b.x ? a.x : b.x;
@@ -60,4 +86,4 @@ static inline tui_rect tui_rect_intersect(tui_rect a, tui_rect b)
 	return tui_rect_make(x0, y0, x1 - x0, y1 - y0);
 }
 
-#endif /* TUI_RECT_H */
+#endif /* FLAVOR_RECT_H */

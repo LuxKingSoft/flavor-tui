@@ -1,84 +1,111 @@
-#ifndef TUI_LIST_H
-#define TUI_LIST_H
+#ifndef FLAVOR_LIST_H
+#define FLAVOR_LIST_H
 
 #include "core/error.h"
 #include "widget.h"
 #include "scrollbar.h"
 
 /*
- * tui/list.h - Scrollable list of strings.
+ * widget/list.h - Scrollable list of strings.
  *
- * Features:
- *   - Vertical list with keyboard navigation (Up/Down/PgUp/PgDn/Home/End).
- *   - A scrollbar on the right edge whose thumb size and position
- *     reflect the visible window over the full item range.
- *   - Optional activation callback invoked when the user presses Enter.
+ * A listview with keyboard and mouse navigation, a built-in scrollbar,
+ * and separate cursor / selected states.
  *
- * The scrollbar is drawn with Unicode block characters:
- *   - Thumb    : U+2588 FULL BLOCK
- *   - Track    : U+2502 BOX DRAWINGS LIGHT VERTICAL
- * This keeps it readable in any monospace font.
+ * Cursor vs. selected:
+ *   - `cursor` is the item under the keyboard or mouse pointer. It
+ *     moves freely with arrows, page keys, and hovering.
+ *   - `selected` is the item the user has committed to (Enter or
+ *     click). It stays put when the cursor moves away.
  *
- * The list owns copies of the item strings it displays, so callers can
- * free their originals after tui_list_add().
+ *   Both are drawn with different styles, so the user can see at a
+ *   glance where the cursor is and what was chosen. If the cursor is
+ *   over the selected item, the cursor style wins (the item is being
+ *   hovered right now).
  *
- * Struct tagging note:
- *   The struct is declared with a tag (`struct tui_list`) rather than
- *   as an anonymous struct, because the activation callback needs to
- *   refer to the list type from inside the struct definition. A bare
- *   `struct tui_list *` in the callback parameter list would otherwise
- *   forward-declare a *different*, incompatible type.
+ *   tui_list_get_selected_index() / _text() return the selected item,
+ *   not the cursor. This matches the mental model of "what did the
+ *   user choose", independent of where they are looking.
+ *
+ * Focus:
+ *   Keyboard input is ignored unless `base.focused` is set. The
+ *   containing widget (window, layout, form) is responsible for
+ *   setting it as focus moves with Tab or mouse clicks.
+ *
+ * Memory:
+ *   The list owns copies of every string passed to tui_list_add().
+ *   Callers may free their originals immediately. Use
+ *   tui_list_clear() to drop all items without destroying the list.
  */
 
 typedef struct tui_list {
 	tui_widget  base;
 
-	char      **items;          /* owned strings */
+	/* --- Items --------------------------------------------------- */
+	char      **items;          /* owned strings                       */
 	int         count;
 	int         cap;
 
-	int         cursor;         /* Índice bajo el foco (teclado/ratón) */
-	int         selected;       /* Índice activo (Enter/clic)          */
-	int         scroll_top;
+	/* --- Cursor and selection ------------------------------------ */
+	int         cursor;         /* item under keyboard/mouse, -1 = none */
+	int         selected;       /* committed item, -1 = none           */
+	int         scroll_top;     /* index of first visible item         */
 
-	/* Scrollbar hover state: 0=none, 1=up btn, 2=down btn, 3=thumb */
-	int         scrollbar_hover;
+	/* --- Scrollbar ----------------------------------------------- */
+	int            scrollbar_hover;   /* legacy; kept for ABI stability */
 	tui_scrollbar *scrollbar;
 
+	/* --- Styles -------------------------------------------------- */
 	tui_style   item_style;
-	tui_style   cursor_style;   /* Estilo para el hover/navegación */
-	tui_style   selected_style; /* Estilo para el ítem activo      */
+	tui_style   cursor_style;   /* hover / keyboard navigation         */
+	tui_style   selected_style; /* committed selection                 */
 
 	tui_style   scrollbar_track_style;
 	tui_style   scrollbar_thumb_style;
 	tui_style   scrollbar_btn_style;
 	tui_style   scrollbar_btn_hover_style;
 
-	void      (*on_activate)(struct tui_list *self, int index, void *user);
+	/* --- Activation callback ------------------------------------ */
+	void      (*on_activate)(struct tui_list *self, int index,
+							 void *user);
 	void       *on_activate_user;
 } tui_list;
 
+/*
+ * tui_list_new - Allocate an empty list. Returns NULL on OOM.
+ */
 tui_list *tui_list_new(void);
 
 /*
  * tui_list_add - Append a copy of `text`.
- * Returns ERR_OK or ERR_NO_MEMORY.
+ * Returns FLV_OK or FLV_NO_MEMORY. The list's initial cursor is set
+ * to the first added item automatically.
  */
 flavor_error tui_list_add(tui_list *l, const char *text);
 
 /*
  * tui_list_clear - Remove every item. Does not free the list itself.
+ * Resets cursor, selected, and scroll position.
  */
 void tui_list_clear(tui_list *l);
 
 /*
- * tui_list_set_on_activate - Register a callback fired on Enter.
+ * tui_list_set_on_activate - Register the callback fired on Enter or
+ * click. The callback receives the committed index, not the cursor.
  */
 void tui_list_set_on_activate(tui_list *l,
-							  void (*cb)(tui_list *self, int index, void *user),
+							  void (*cb)(tui_list *self, int index,
+										 void *user),
 							  void *user);
 
+/*
+ * tui_list_get_selected_index - The committed item, or -1.
+ */
 int tui_list_get_selected_index(const tui_list *l);
+
+/*
+ * tui_list_get_selected_text - The committed item's string, or NULL.
+ * The pointer remains valid until the next mutation of the list.
+ */
 const char *tui_list_get_selected_text(const tui_list *l);
 
-#endif /* TUI_LIST_H */
+#endif /* FLAVOR_LIST_H */

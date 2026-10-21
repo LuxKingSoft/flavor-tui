@@ -10,45 +10,46 @@
 /* ------------------------------------------------------------------ */
 
 /*
- * ncurses limits the number of color pairs to COLOR_PAIRS (typically
- * 256, but 64 on 8-color terminals). We allocate pairs lazily:
+ * Why we need a cache:
+ *   ncurses limits the number of color pairs to COLOR_PAIRS (usually
+ *   256, but sometimes 64). We cannot call init_pair() every time a
+ *   widget draws a cell; we would exhaust the available pairs in
+ *   seconds.
  *
- *   - Pair 0 is reserved by ncurses as the default pair and cannot
- *     be redefined. Our cache starts at pair 1.
- *   - The first time a (fg, bg) combination is requested, we call
- *     init_pair() and remember the result.
- *   - Subsequent requests for the same (fg, bg) return the cached
- *     pair without calling init_pair() again.
- *   - If we run out of pairs, we fall back to pair 0 (default), so
- *     the widget still draws (just without the requested colors).
+ * Solution:
+ *   We allocate pairs lazily and remember them in a small hash-less
+ *   cache. The first time a (fg, bg) combination is requested, we
+ *   find a free pair slot, call init_pair(), and store the mapping.
+ *   Subsequent requests return the cached pair instantly.
  *
- * -1 (TUI_COLOR_DEFAULT) is mapped to ncurses' -1, which means
- * "terminal default color" -- but only after use_default_colors()
- * has been called. backend_init() takes care of that.
+ * Fallback:
+ *   If the cache is full (or colors are disabled), we return pair 0
+ *   (the terminal's default pair). The widget still draws correctly,
+ *   just without the requested colors.
  */
 
 #define PAIR_CACHE_MAX 256
 
 struct pair_slot {
-	int   fg;     /* mapped value: -1 = default, else palette idx */
+	int   fg;     /* -1 = default, else palette index */
 	int   bg;
-	short pair;   /* ncurses pair number, >= 1                  */
+	short pair;   /* ncurses pair number, >= 1        */
 };
 
 static struct pair_slot g_cache[PAIR_CACHE_MAX];
-static int              g_cache_count = 0;   /* filled slots         */
-static int              g_next_pair   = 1;   /* next pair to assign  */
-static int              g_colors_ok  = 0;    /* has_colors() result  */
+static int              g_cache_count = 0;
+static int              g_next_pair   = 1;
+static int              g_colors_ok   = 0;
 
 void tui_backend_init(void)
 {
-	if (g_colors_ok) return;              /* idempotent            */
+	if (g_colors_ok) return;              /* idempotent */
 
 		g_colors_ok = has_colors() ? 1 : 0;
 	if (!g_colors_ok) return;
 
 	start_color();
-	use_default_colors();                 /* enables -1             */
+	use_default_colors();                 /* allows -1 as "default" */
 
 	g_cache_count = 0;
 	g_next_pair   = 1;
@@ -62,12 +63,12 @@ void tui_backend_shutdown(void)
 }
 
 /*
- * pair_for - Return the ncurses pair number for (fg, bg).
+ * pair_for - Translate a (fg, bg) style into an ncurses pair number.
  *
- * Returns 0 (default pair) if:
- *   - colors are not available,
- *   - the pair cache is full,
- *   - init_pair() fails.
+ * The linear scan is fine here because:
+ *   1. PAIR_CACHE_MAX is small (256).
+ *   2. Typical UIs use only a handful of distinct color pairs.
+ *   3. The hot pairs are usually near the start of the array.
  */
 static short pair_for(int fg, int bg)
 {
@@ -76,13 +77,11 @@ static short pair_for(int fg, int bg)
 	int nfg = (fg == TUI_COLOR_DEFAULT) ? -1 : fg;
 	int nbg = (bg == TUI_COLOR_DEFAULT) ? -1 : bg;
 
-	/* Cache hit. */
 	for (int i = 0; i < g_cache_count; i++) {
 		if (g_cache[i].fg == nfg && g_cache[i].bg == nbg)
 			return g_cache[i].pair;
 	}
 
-	/* Out of room? */
 	if (g_next_pair >= COLOR_PAIRS || g_cache_count >= PAIR_CACHE_MAX)
 		return 0;
 
@@ -111,6 +110,19 @@ struct tui_canvas {
 /*  Low-level drawing                                                  */
 /* ------------------------------------------------------------------ */
 
+/*
+ * canvas_put - Draw a single codepoint.
+ *
+ * Clipping logic:
+ *   We check tui_rect_contains() before drawing. This is what makes
+ *   the widget system safe: a widget can accidentally try to draw
+ *   outside its rect and nothing bad happens.
+ *
+ * Why waddnwstr instead of waddch:
+ *   waddch() only handles 8-bit characters. waddnwstr() handles wide
+ *   characters (Unicode), which is mandatory for box-drawing and
+ *   Nerd Font icons.
+ */
 static void canvas_put(tui_canvas *c, int x, int y,
 					   unsigned cp, tui_style s)
 {
@@ -135,13 +147,27 @@ static void canvas_put(tui_canvas *c, int x, int y,
 tui_rect tui_canvas_rect(const tui_canvas *c) { return c->rect; }
 
 flavor_error tui_canvas_put(tui_canvas *c, int x, int y,
-						unsigned cp, tui_style s)
+							unsigned cp, tui_style s)
 {
 	if (!c || cp == 0) return FLV_INVALID_ARG;
 	canvas_put(c, x, y, cp, s);
 	return FLV_OK;
 }
 
+/*
+ * tui_canvas_text - Draw a UTF-8 string.
+ *
+ * UTF-8 decoding logic:
+ *   We do a manual decode because we need to advance by one cell per
+ *   *character*, not per byte. A naive loop over bytes would draw
+ *   garbage on UTF-8 sequences.
+ *
+ * Clipping logic:
+ *   The check `if (x + col >= c->rect.x + c->rect.w) break;` stops
+ *   drawing when the string reaches the right edge of the canvas.
+ *   This is essential for widget text that might be wider than the
+ *   allocated space.
+ */
 int tui_canvas_text(tui_canvas *c, int x, int y,
 					const char *utf8, tui_style s)
 {
@@ -189,12 +215,10 @@ void tui_canvas_vline(tui_canvas *c, int x, int y, int len,
 	for (int i = 0; i < len; i++) canvas_put(c, x, y + i, cp, s);
 }
 
-/*
- * tui_backend_create_canvas - Helper to build a canvas from a WINDOW.
- *
- * Kept in the backend so callers do not need to know the internal
- * representation of tui_canvas.
- */
+/* ------------------------------------------------------------------ */
+/*  Backend-specific helpers                                           */
+/* ------------------------------------------------------------------ */
+
 tui_canvas *tui_backend_canvas_from_window(WINDOW *win, tui_rect r)
 {
 	tui_canvas *c = malloc(sizeof(*c));
@@ -210,16 +234,26 @@ void tui_backend_enable_mouse(void)
 {
 	mousemask(ALL_MOUSE_EVENTS | REPORT_MOUSE_POSITION, NULL);
 
-	/* Explicitly request all-motion reporting on xterm-compatible
-	 * terminals. ncurses often handles this internally when
-	 * REPORT_MOUSE_POSITION is set, but sending the escape sequence
-	 * here is harmless and covers older curses builds. */
+	/*
+	 * Ask the terminal to report all motion, not just clicks. This is
+	 * needed for hover effects (e.g., highlighting a button before
+	 * clicking it). The escape sequence is the standard xterm 1003
+	 * mode. ncurses usually sends it, but some older builds do not.
+	 */
 	fputs("\033[?1003h", stdout);
 	fflush(stdout);
 }
 
 void tui_backend_disable_mouse(void)
 {
+	/*
+	 * Disable every mouse reporting mode we might have enabled.
+	 * Sending all four "disable" sequences is idempotent and safe:
+	 * unknown sequences are ignored by the terminal.
+	 *
+	 * Doing this before endwin() prevents stray escape sequences
+	 * from leaking into the shell prompt after the program exits.
+	 */
 	fputs("\033[?1000l\033[?1002l\033[?1003l\033[?1006l", stdout);
 	fflush(stdout);
 	mousemask(0, NULL);

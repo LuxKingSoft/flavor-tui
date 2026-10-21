@@ -1,7 +1,15 @@
 #include "widget/border.h"
 
+/*
+ * Preset border styles.
+ *
+ * All functions return a plain struct by value. The library keeps no
+ * state for these; they are pure constructors.
+ */
+
 tui_border_style tui_border_none(void)
 {
+    /* All zeros: enabled = 0, so no characters are drawn. */
     tui_border_style b = { 0, 0, 0, 0, 0, 0, 0 };
     return b;
 }
@@ -48,6 +56,7 @@ tui_border_style tui_border_rounded(void)
 
 tui_border_style tui_border_ascii(void)
 {
+    /* Universal fallback for terminals without Unicode support. */
     tui_border_style b = { '+', '+', '+', '+', '-', '|', 1 };
     return b;
 }
@@ -55,18 +64,21 @@ tui_border_style tui_border_ascii(void)
 tui_border_style tui_border_block(void)
 {
     /*
-     * Uses block elements to guarantee perfect alignment with the
-     * title bar background.
-     * Corners: Full block (█)
-     * Top/Bottom: Lower/Upper half block (▄ / ▀)
-     * Sides: Left/Right half block (▌ / ▐) or Full block (█)
+     * Solid block edges.
      *
-     * Since our border struct only has one `v` (vertical), we use
-     * a Full Block (█) for the sides to ensure they touch the edges.
+     * Why this specific combination:
+     *   - Corners use full block (U+2588) to fill the cell completely.
+     *   - The top edge uses a lower half block (U+2584) instead of a
+     *     full block so it sits at the bottom half of the cell. This
+     *     creates a smooth visual connection with the vertical sides
+     *     below it (which start at row 1) without leaving a gap.
+     *   - The sides use full block (U+2588) so they span the entire
+     *     height of each cell, making the frame look continuous even
+     *     on fonts that render box-drawing characters with padding.
      */
     tui_border_style b = {
         0x2588, 0x2588, 0x2588, 0x2588, /* █ █ █ █ */
-        0x2584, 0x2588, 1               /* ▄ █ */
+        0x2584, 0x2588, 1               /* ▄ █     */
     };
     return b;
 }
