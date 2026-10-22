@@ -1,14 +1,14 @@
 cmake_minimum_required(VERSION 3.15)
 project(flavorcurses VERSION 0.1.0 LANGUAGES C)
 
-# Opciones de compilación
+# Build options
 option(BUILD_SHARED_LIBS "Build shared libraries instead of static" OFF)
 option(BUILD_EXAMPLES "Build example applications" ON)
 
 set(CMAKE_C_STANDARD 17)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 
-# Directorios
+# Directories
 set(FLV_INCLUDE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/include)
 set(FLV_SOURCES
     source/core/error.c
@@ -30,19 +30,19 @@ set(FLV_SOURCES
 set(CURSES_NEED_WIDE TRUE)
 set(CURSES_NEED_NCURSES TRUE)
 
-# Crear la librería (estática o compartida según BUILD_SHARED_LIBS)
+# Create the library (static or shared according to BUILD_SHARED_LIBS)
 add_library(flavorcurses ${FLV_SOURCES})
 
-# --- INCLUSIONES ---
-# BUILD_INTERFACE: Usa 'include/' para compilar los ejemplos localmente.
-# INSTALL_INTERFACE: Cuando se instale, los headers estarán en 'include/flavor/'.
-# Esto permite que los usuarios hagan: #include <flavor/window.h>
+# --- INCLUSIONS ---
+# BUILD_INTERFACE: Use 'include/' to compile the examples locally.
+# INSTALL_INTERFACE: When installed, the headers will be in 'include/flavor/'.
+# This allows users to do: #include <flavor/window.h>
 target_include_directories(flavorcurses PUBLIC
     $<BUILD_INTERFACE:${FLV_INCLUDE_DIR}>
     $<INSTALL_INTERFACE:include>
 )
 
-# --- DEPENDENCIAS ---
+# --- DEPENDENCIES ---
 find_package(Curses REQUIRED)
 target_include_directories(flavorcurses PUBLIC ${CURSES_INCLUDE_DIR})
 
@@ -56,34 +56,33 @@ endif()
 
 target_compile_definitions(flavorcurses PRIVATE _XOPEN_SOURCE=700)
 
-# --- EJEMPLOS ---
+# --- EXAMPLES ---
 if(BUILD_EXAMPLES)
-    add_executable(tui_demo examples/tui_demo.c)
-    target_link_libraries(tui_demo PRIVATE flavorcurses)
+    add_executable(flavor_example_list examples/lists.c)
+    target_link_libraries(flavor_example_list PRIVATE flavorcurses)
 
-    # Para cuando actives el formulario:
-    add_executable(form_demo examples/form_demo.c)
-    target_link_libraries(form_demo PRIVATE flavorcurses)
+    add_executable(flavor_example_form examples/form.c)
+    target_link_libraries(flavor_example_form PRIVATE flavorcurses)
 endif()
 
-# --- INSTALACIÓN (make install) ---
-# 1. Instalar la librería (crea libflavorcurses.a o .so / .lib o .dll)
+# --- INSTALLATION (make install) ---
+# Install the library (create libflavorcurses.a or .so / .lib or .dll)
 install(TARGETS flavorcurses
     EXPORT flavorcursesTargets
     ARCHIVE DESTINATION lib
     LIBRARY DESTINATION lib
-    RUNTIME DESTINATION bin # Para el .dll en Windows
+    RUNTIME DESTINATION bin  # For the .dll in Windows
 )
 
-# 2. Instalar los headers en la carpeta flavor/
-# Copia todos los .h desde include/ hacia include/flavor/
+# Install the headers in the flavor/ folder
+# Copy all the .h files from include/ to include/flavor/
 install(DIRECTORY ${FLV_INCLUDE_DIR}/
     DESTINATION include/flavor
     FILES_MATCHING PATTERN "*.h"
 )
 
-# 3. Exportar la configuración de CMake para que otros proyectos
-#    puedan hacer: find_package(flavorcurses REQUIRED)
+# Export the CMake configuration so other projects can:
+# find_package(flavorcurses REQUIRED)
 install(EXPORT flavorcursesTargets
     FILE flavorcursesTargets.cmake
     NAMESPACE flavorcurses::
