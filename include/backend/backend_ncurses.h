@@ -17,34 +17,34 @@
  *
  * Lifecycle:
  *   initscr();
- *   tui_backend_init();
- *   tui_backend_enable_mouse();      // optional
+ *   flv_backend_init();
+ *   flv_backend_enable_mouse();      // optional
  *   ... build widgets, run main loop ...
- *   tui_backend_disable_mouse();
+ *   flv_backend_disable_mouse();
  *   endwin();
  */
 
 /*
- * tui_backend_init - Initialize colors and the internal pair cache.
+ * flv_backend_init - Initialize colors and the internal pair cache.
  *
  * Must be called once after initscr() and before any widget draws.
  * Idempotent: subsequent calls are no-ops.
  *
  * Uses start_color() and use_default_colors() so that
- * TUI_COLOR_DEFAULT (-1) maps to the terminal's default fg/bg.
+ * FLV_COLOR_DEFAULT (-1) maps to the terminal's default fg/bg.
  */
-void tui_backend_init(void);
+void flv_backend_init(void);
 
 /*
- * tui_backend_shutdown - Release backend state.
+ * flv_backend_shutdown - Release backend state.
  *
  * Currently resets the color cache. Does not touch ncurses itself;
  * the caller is still responsible for endwin().
  */
-void tui_backend_shutdown(void);
+void flv_backend_shutdown(void);
 
 /*
- * tui_backend_enable_mouse - Turn on mouse click and motion events.
+ * flv_backend_enable_mouse - Turn on mouse click and motion events.
  *
  * Must be called after initscr().
  *
@@ -57,35 +57,35 @@ void tui_backend_shutdown(void);
  * ...). On terminals that don't, clicks still work but hover is
  * inactive.
  */
-void tui_backend_enable_mouse(void);
+void flv_backend_enable_mouse(void);
 
 /*
- * tui_backend_disable_mouse - Turn off all mouse reporting.
+ * flv_backend_disable_mouse - Turn off all mouse reporting.
  *
  * Sends the corresponding escape sequences to the terminal so it
  * stops emitting mouse events. Call this before endwin() to prevent
  * stray escape codes from leaking into the shell prompt.
  */
-void tui_backend_disable_mouse(void);
+void flv_backend_disable_mouse(void);
 
 /*
- * tui_backend_canvas_from_window - Wrap an ncurses WINDOW as a canvas.
+ * flv_backend_canvas_from_window - Wrap an ncurses WINDOW as a canvas.
  *
  * The rect determines the clipping area in absolute screen coordinates.
  * Most callers wrap stdscr with a rect covering the entire screen:
  *
- *   tui_canvas *c = tui_backend_canvas_from_window(
- *       stdscr, tui_rect_make(0, 0, COLS, LINES));
+ *   flv_canvas *c = flv_backend_canvas_from_window(
+ *       stdscr, flv_rect_make(0, 0, COLS, LINES));
  *
  * The returned canvas is heap-allocated and must be released with
- * tui_backend_canvas_free().
+ * flv_backend_canvas_free().
  */
-tui_canvas *tui_backend_canvas_from_window(WINDOW *win, tui_rect r);
+flv_canvas *flv_backend_canvas_from_window(WINDOW *win, flv_rect r);
 
 /*
- * tui_backend_canvas_free - Release a canvas created by the backend.
+ * flv_backend_canvas_free - Release a canvas created by the backend.
  * Does not touch the underlying WINDOW.
  */
-void tui_backend_canvas_free(tui_canvas *c);
+void flv_backend_canvas_free(flv_canvas *c);
 
 #endif /* FLAVOR_BACKEND_NCURSES_H */

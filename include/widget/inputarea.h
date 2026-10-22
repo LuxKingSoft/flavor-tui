@@ -13,6 +13,8 @@
  *   - left/right cursor movement
  *   - horizontal scrolling when the text is longer than the field
  *   - mouse click to place the cursor
+ *   - optional border
+ *   - distinct styles for normal, hover, and focus states
  *
  * Keyboard:
  *   Keys are only processed when the field has focus. Arrow keys
@@ -34,8 +36,8 @@
  *   and the current style would be lost on every redraw.
  */
 
-typedef struct tui_inputarea {
-	tui_widget base;
+typedef struct flv_inputarea {
+	flv_widget base;
 
 	/* --- Text buffer --------------------------------------------- */
 	char      *buffer;          /* owned; NUL-terminated          */
@@ -46,30 +48,42 @@ typedef struct tui_inputarea {
 	int        cursor_pos;      /* byte offset from start of buffer */
 	int        scroll_x;        /* first visible byte, for clipping */
 
-	/* --- Styles -------------------------------------------------- */
-	tui_style  style_normal;
-	tui_style  style_focused;
+	/* --- Interaction state --------------------------------------- */
+	//int        is_hovered;      /* 1 if the mouse is over the field */
 
-	tui_border_style border;    /* reserved; not drawn yet        */
-} tui_inputarea;
+	/* --- Styles -------------------------------------------------- */
+	//flv_style  style_normal;
+	//flv_style  style_hover;
+	//flv_style  style_focused;
+
+	/* --- Border -------------------------------------------------- */
+	//flv_border_style border;
+	//flv_style        border_style;
+} flv_inputarea;
 
 /*
- * tui_inputarea_new - Allocate a text field with the given width.
+ * flv_inputarea_new - Allocate a text field with the given width.
  * The height defaults to 1 cell. Returns NULL on OOM.
  */
-tui_inputarea *tui_inputarea_new(int width);
+flv_inputarea *flv_inputarea_new(int width);
 
 /*
- * tui_inputarea_set_text - Replace the buffer contents.
+ * flv_inputarea_set_text - Replace the buffer contents.
  * The cursor moves to the end of the new text. The string is copied.
  */
-void tui_inputarea_set_text(tui_inputarea *ia, const char *text);
+void flv_inputarea_set_text(flv_inputarea *ia, const char *text);
 
 /*
- * tui_inputarea_get_text - Return the current text.
+ * flv_inputarea_get_text - Return the current text.
  * The pointer belongs to the field; do not free it. It remains valid
  * until the next mutation (set_text, key input).
  */
-const char *tui_inputarea_get_text(const tui_inputarea *ia);
+const char *flv_inputarea_get_text(const flv_inputarea *ia);
+
+/*
+ * flv_inputarea_set_border - Configure the border and its color.
+ * Use flv_border_none() to remove the frame entirely.
+ */
+//void flv_inputarea_set_border(flv_inputarea *ia, flv_border_style border, flv_style border_style);
 
 #endif /* FLAVOR_INPUTAREA_H */

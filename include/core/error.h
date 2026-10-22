@@ -27,14 +27,14 @@ typedef enum {
 	FLV_INVALID_ARG,      /* NULL pointer, empty string, bad range     */
 	FLV_NO_MEMORY,        /* malloc/realloc returned NULL              */
 	FLV_UNKNOWN           /* catch-all for unmapped errors             */
-} flavor_error;
+} flv_error;
 
 /*
- * flavor_strerror - Return a human-readable description of `code`.
+ * flv_strerror - Return a human-readable description of `code`.
  *
  * The returned pointer is a static string constant. It never returns
  * NULL and is thread-safe.
  */
-const char *flavor_strerror(flavor_error code);
+const char *flv_strerror(flv_error code);
 
 #endif /* FLAVOR_ERROR_H */

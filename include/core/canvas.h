@@ -28,18 +28,18 @@
  * Backend ownership:
  *   The canvas is an opaque handle created by the backend and handed
  *   to widgets. Widgets must never free it; only the backend does,
- *   via tui_backend_canvas_free() or its equivalent.
+ *   via flv_backend_canvas_free() or its equivalent.
  */
 
-typedef struct tui_canvas tui_canvas;
+typedef struct flv_canvas flv_canvas;
 
 /*
- * tui_canvas_rect - Return the area of this canvas, in screen cells.
+ * flv_canvas_rect - Return the area of this canvas, in screen cells.
  */
-tui_rect tui_canvas_rect(const tui_canvas *c);
+flv_rect flv_canvas_rect(const flv_canvas *c);
 
 /*
- * tui_canvas_put - Write a single codepoint at (x, y) with style `s`.
+ * flv_canvas_put - Write a single codepoint at (x, y) with style `s`.
  *
  * The write is clipped against the canvas rect. Returns FLV_OK on
  * success, FLV_INVALID_ARG if `c` is NULL or `codepoint` is 0.
@@ -47,11 +47,11 @@ tui_rect tui_canvas_rect(const tui_canvas *c);
  * Codepoint 0 is reserved (it is the C string terminator) and is not
  * a valid Unicode scalar value, so callers must never pass it.
  */
-flavor_error tui_canvas_put(tui_canvas *c, int x, int y,
-							unsigned codepoint, tui_style s);
+flv_error flv_canvas_put(flv_canvas *c, int x, int y,
+							unsigned codepoint, flv_style s);
 
 /*
- * tui_canvas_text - Write a NUL-terminated UTF-8 string at (x, y).
+ * flv_canvas_text - Write a NUL-terminated UTF-8 string at (x, y).
  *
  * Advances horizontally by one cell per decoded codepoint. Stops at
  * the canvas edge or at the string terminator, whichever comes first.
@@ -59,27 +59,27 @@ flavor_error tui_canvas_put(tui_canvas *c, int x, int y,
  * Returns the number of cells written. Note that this may be less than
  * the number of codepoints in the string if the string was clipped.
  */
-int tui_canvas_text(tui_canvas *c, int x, int y,
-					const char *utf8, tui_style s);
+int flv_canvas_text(flv_canvas *c, int x, int y,
+					const char *utf8, flv_style s);
 
 /*
- * tui_canvas_fill - Fill a rect with `codepoint` and style `s`.
+ * flv_canvas_fill - Fill a rect with `codepoint` and style `s`.
  *
  * Use ' ' (space) to clear an area. Clipped against the canvas.
  * Cheap enough for full-widget backgrounds; the backend batches cells
  * internally where possible.
  */
-void tui_canvas_fill(tui_canvas *c, tui_rect r,
-					 unsigned codepoint, tui_style s);
+void flv_canvas_fill(flv_canvas *c, flv_rect r,
+					 unsigned codepoint, flv_style s);
 
 /*
- * tui_canvas_hline / tui_canvas_vline - Draw a horizontal or vertical
+ * flv_canvas_hline / flv_canvas_vline - Draw a horizontal or vertical
  * run of cells using `codepoint`. Clipped. Convenience wrappers around
- * tui_canvas_put(); useful for borders, separators, and progress bars.
+ * flv_canvas_put(); useful for borders, separators, and progress bars.
  */
-void tui_canvas_hline(tui_canvas *c, int x, int y, int len,
-					  unsigned codepoint, tui_style s);
-void tui_canvas_vline(tui_canvas *c, int x, int y, int len,
-					  unsigned codepoint, tui_style s);
+void flv_canvas_hline(flv_canvas *c, int x, int y, int len,
+					  unsigned codepoint, flv_style s);
+void flv_canvas_vline(flv_canvas *c, int x, int y, int len,
+					  unsigned codepoint, flv_style s);
 
 #endif /* FLAVOR_CANVAS_H */

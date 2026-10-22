@@ -27,15 +27,15 @@ typedef struct {
 	int y;
 	int w;
 	int h;
-} tui_rect;
+} flv_rect;
 
 /*
- * tui_rect_make - Construct a rect.
+ * flv_rect_make - Construct a rect.
  * Negative w or h are clamped to zero. Does not affect x or y.
  */
-static inline tui_rect tui_rect_make(int x, int y, int w, int h)
+static inline flv_rect flv_rect_make(int x, int y, int w, int h)
 {
-	tui_rect r;
+	flv_rect r;
 	r.x = x;
 	r.y = y;
 	r.w = w > 0 ? w : 0;
@@ -44,12 +44,12 @@ static inline tui_rect tui_rect_make(int x, int y, int w, int h)
 }
 
 /*
- * tui_rect_inset - Shrink `r` by `n` cells on every side.
+ * flv_rect_inset - Shrink `r` by `n` cells on every side.
  *
  * Useful for computing a content rect from a framed rect, or for
  * padding. Clamps to zero size if the inset exceeds the rect.
  */
-static inline tui_rect tui_rect_inset(tui_rect r, int n)
+static inline flv_rect flv_rect_inset(flv_rect r, int n)
 {
 	r.x += n;
 	r.y += n;
@@ -61,29 +61,29 @@ static inline tui_rect tui_rect_inset(tui_rect r, int n)
 }
 
 /*
- * tui_rect_contains - True if (px, py) falls inside `r`.
+ * flv_rect_contains - True if (px, py) falls inside `r`.
  *
  * Half-open interval on both axes: the left and top edges are inside,
  * the right and bottom edges are outside. This matches the usual
  * convention for cell grids and avoids double-counting at boundaries.
  */
-static inline int tui_rect_contains(tui_rect r, int px, int py)
+static inline int flv_rect_contains(flv_rect r, int px, int py)
 {
 	return px >= r.x && px < r.x + r.w &&
 	py >= r.y && py < r.y + r.h;
 }
 
 /*
- * tui_rect_intersect - Intersection of two rects.
+ * flv_rect_intersect - Intersection of two rects.
  * Returns a zero-size rect if the rects are disjoint.
  */
-static inline tui_rect tui_rect_intersect(tui_rect a, tui_rect b)
+static inline flv_rect flv_rect_intersect(flv_rect a, flv_rect b)
 {
 	int x0 = a.x > b.x ? a.x : b.x;
 	int y0 = a.y > b.y ? a.y : b.y;
 	int x1 = (a.x + a.w) < (b.x + b.w) ? (a.x + a.w) : (b.x + b.w);
 	int y1 = (a.y + a.h) < (b.y + b.h) ? (a.y + a.h) : (b.y + b.h);
-	return tui_rect_make(x0, y0, x1 - x0, y1 - y0);
+	return flv_rect_make(x0, y0, x1 - x0, y1 - y0);
 }
 
 #endif /* FLAVOR_RECT_H */

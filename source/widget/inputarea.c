@@ -3,169 +3,134 @@
 #include <stdlib.h>
 #include <string.h>
 
-static void input_draw(tui_widget *base, tui_canvas *c)
+static void input_draw(flv_widget *base, flv_canvas *c)
 {
-	tui_inputarea *ia = (tui_inputarea *)base;
-	tui_rect r = ia->base.rect;
+	flv_inputarea *ia = (flv_inputarea *)base;
+	flv_rect r = ia->base.rect;
 
-	/* Choose the style based on focus state. */
-	tui_style s = ia->base.focused ? ia->style_focused
-	: ia->style_normal;
+	/* Fetch the current visual state (normal, hover, or focused) */
+	flv_widget_state *state = flv_widget_get_state(base);
 
-	tui_canvas_fill(c, r, ' ', s);
+	/* Fill background */
+	flv_canvas_fill(c, r, ' ', state->bg);
 
-	/*
-	 * Horizontal scroll logic:
-	 *
-	 *   buffer:  [A][B][C][D][E][F][G]
-	 *   scroll_x = 2 (start at 'C')
-	 *   max_w = 3
-	 *
-	 *   Visible:  [C][D][E]
-	 *               ^
-	 *               draw_x
-	 *
-	 *   The +1 on draw_x accounts for the 1-cell left padding that
-	 *   makes the text not touch the border directly.
-	 */
-	int draw_x  = r.x + 1;
-	int max_w   = r.w - 2;
-	int start   = ia->scroll_x;
-
-	for (int i = 0; i < max_w && start + i < ia->len; i++) {
-		tui_canvas_put(c, draw_x + i, r.y + (r.h / 2),
-					   (unsigned char)ia->buffer[start + i], s);
+	/* Draw border if enabled */
+	if (state->border.enabled && r.w > 2 && r.h > 2) {
+		flv_canvas_put(c, r.x,           r.y,           state->border.tl, state->border_color);
+		flv_canvas_put(c, r.x + r.w - 1, r.y,           state->border.tr, state->border_color);
+		flv_canvas_put(c, r.x,           r.y + r.h - 1, state->border.bl, state->border_color);
+		flv_canvas_put(c, r.x + r.w - 1, r.y + r.h - 1, state->border.br, state->border_color);
+		flv_canvas_hline(c, r.x + 1, r.y,           r.w - 2, state->border.h, state->border_color);
+		flv_canvas_hline(c, r.x + 1, r.y + r.h - 1, r.w - 2, state->border.h, state->border_color);
+		flv_canvas_vline(c, r.x,           r.y + 1, r.h - 2, state->border.v, state->border_color);
+		flv_canvas_vline(c, r.x + r.w - 1, r.y + 1, r.h - 2, state->border.v, state->border_color);
 	}
 
-	/*
-	 * Cursor logic:
-	 *
-	 *   The cursor is drawn as an underscore '_' at the current
-	 *   position. If the cursor is scrolled off-screen (e.g., the
-	 *   user typed a very long string), we simply don't draw it.
-	 *
-	 *   A real terminal cursor would require coordinating with the
-	 *   backend and restoring it on every redraw. The underscore is
-	 *   simpler, portable, and never conflicts with the backend.
-	 */
+	/* Calculate inner area for text */
+	int pad_x = state->border.enabled ? 1 : 0;
+	int pad_y = state->border.enabled ? 1 : 0;
+	int draw_x = r.x + pad_x;
+	int draw_y = r.y + pad_y + ((r.h - pad_y * 2) / 2);
+	int max_w  = r.w - (pad_x * 2);
+
+	/* Draw text with horizontal scrolling */
+	int start = ia->scroll_x;
+	for (int i = 0; i < max_w && start + i < ia->len; i++) {
+		flv_canvas_put(c, draw_x + i, draw_y,
+					   (unsigned char)ia->buffer[start + i], state->bg);
+	}
+
+	/* Draw cursor if focused */
 	if (ia->base.focused) {
 		int cursor_x = draw_x + (ia->cursor_pos - ia->scroll_x);
 		if (cursor_x >= draw_x && cursor_x < draw_x + max_w)
-			tui_canvas_put(c, cursor_x, r.y + (r.h / 2), '_', s);
+			flv_canvas_put(c, cursor_x, draw_y, '_', state->bg);
 	}
 }
 
-static int input_handle_key(tui_widget *base, int key)
+static int input_handle_key(flv_widget *base, int key)
 {
-	tui_inputarea *ia = (tui_inputarea *)base;
+	flv_inputarea *ia = (flv_inputarea *)base;
 	if (!ia->base.focused) return 0;
 
-	/* Up/Down are ignored: this is a single-line field. */
-	if (key == 0403 || key == 0402) return 0;
+	int pad_x = ia->base.theme.focused.border.enabled ? 1 : 0;
+	int max_w = ia->base.rect.w - (pad_x * 2);
 
-	/*
-	 * Left/Right move the cursor by one byte.
-	 *
-	 * Scroll adjustment:
-	 *   If the cursor moves left past the visible window, we scroll
-	 *   left. If it moves right past the visible window, we scroll
-	 *   right. The formula:
-	 *       scroll_x = cursor_pos - rect.w + 3
-	 *   keeps the cursor at the right edge with a small margin.
-	 */
-	if (key == 0404 || key == 0405) {
-		if (key == 0404 && ia->cursor_pos > 0) ia->cursor_pos--;
-		if (key == 0405 && ia->cursor_pos < ia->len) ia->cursor_pos++;
+	if (key == 0403 || key == 0402) return 0; /* Ignore Up/Down */
 
-		if (ia->cursor_pos < ia->scroll_x)
-			ia->scroll_x = ia->cursor_pos;
-		if (ia->cursor_pos >= ia->scroll_x + ia->base.rect.w - 2)
-			ia->scroll_x = ia->cursor_pos - ia->base.rect.w + 3;
-		return 1;
-	}
+		if (key == 0404 || key == 0405) { /* Left/Right */
+			if (key == 0404 && ia->cursor_pos > 0) ia->cursor_pos--;
+			if (key == 0405 && ia->cursor_pos < ia->len) ia->cursor_pos++;
 
-	/* Backspace deletes the character before the cursor. */
-	if (key == 0407 || key == 0177) {
-		if (ia->cursor_pos > 0) {
-			memmove(&ia->buffer[ia->cursor_pos - 1],
-					&ia->buffer[ia->cursor_pos],
-		   ia->len - ia->cursor_pos + 1);
-			ia->cursor_pos--;
-			ia->len--;
+			if (ia->cursor_pos < ia->scroll_x)
+				ia->scroll_x = ia->cursor_pos;
+			if (ia->cursor_pos >= ia->scroll_x + max_w)
+				ia->scroll_x = ia->cursor_pos - max_w + 1;
 			return 1;
 		}
-	}
 
-	/*
-	 * Printable ASCII insertion.
-	 *
-	 * The buffer is a byte array. When inserting at position P, we
-	 * shift the tail (from P to the end) one byte to the right, then
-	 * write the new character at P. This is the standard array
-	 * insertion algorithm.
-	 *
-	 * Note: UTF-8 multibyte input is not currently supported. Each
-	 * key press inserts exactly one byte.
-	 */
-	if (key >= 32 && key <= 126) {
-		if (ia->len + 1 >= ia->cap) {
-			int new_cap = ia->cap ? ia->cap * 2 : 64;
-			char *tmp = realloc(ia->buffer, new_cap);
-			if (!tmp) return 0;
-			ia->buffer = tmp;
-			ia->cap    = new_cap;
+		if (key == 0407 || key == 0177) { /* Backspace */
+			if (ia->cursor_pos > 0) {
+				memmove(&ia->buffer[ia->cursor_pos - 1], &ia->buffer[ia->cursor_pos], ia->len - ia->cursor_pos + 1);
+				ia->cursor_pos--;
+				ia->len--;
+				return 1;
+			}
 		}
 
-		memmove(&ia->buffer[ia->cursor_pos + 1],
-				&ia->buffer[ia->cursor_pos],
-		  ia->len - ia->cursor_pos + 1);
-		ia->buffer[ia->cursor_pos] = (char)key;
-		ia->cursor_pos++;
-		ia->len++;
+		if (key >= 32 && key <= 126) { /* Printable ASCII */
+			if (ia->len + 1 >= ia->cap) {
+				int new_cap = ia->cap ? ia->cap * 2 : 64;
+				char *tmp = realloc(ia->buffer, new_cap);
+				if (!tmp) return 0;
+				ia->buffer = tmp;
+				ia->cap    = new_cap;
+			}
 
-		if (ia->cursor_pos >= ia->scroll_x + ia->base.rect.w - 2)
-			ia->scroll_x = ia->cursor_pos - ia->base.rect.w + 3;
+			memmove(&ia->buffer[ia->cursor_pos + 1], &ia->buffer[ia->cursor_pos], ia->len - ia->cursor_pos + 1);
+			ia->buffer[ia->cursor_pos] = (char)key;
+			ia->cursor_pos++;
+			ia->len++;
+
+			if (ia->cursor_pos >= ia->scroll_x + max_w)
+				ia->scroll_x = ia->cursor_pos - max_w + 1;
+			return 1;
+		}
+		return 0;
+}
+
+static int input_handle_mouse(flv_widget *base, flv_mouse_event ev, int x, int y)
+{
+	flv_inputarea *ia = (flv_inputarea *)base;
+
+	if (ev == FLV_MOUSE_EVENT_MOVE) {
+		int old = base->hovered;
+		base->hovered = flv_rect_contains(base->rect, x, y);
+		return (old != base->hovered);
+	}
+
+	if (ev == FLV_MOUSE_EVENT_CLICK && flv_rect_contains(base->rect, x, y)) {
+		int pad_x = ia->base.theme.focused.border.enabled ? 1 : 0;
+		int rel_x = x - (base->rect.x + pad_x);
+		int new_pos = ia->scroll_x + rel_x;
+		if (new_pos < 0) new_pos = 0;
+		if (new_pos > ia->len) new_pos = ia->len;
+		ia->cursor_pos = new_pos;
 		return 1;
 	}
 	return 0;
 }
 
-static int input_handle_mouse(tui_widget *base, tui_mouse_event ev,
-							  int x, int y)
+static void input_destroy(flv_widget *base)
 {
-	tui_inputarea *ia = (tui_inputarea *)base;
-
-	/*
-	 * Click positioning logic:
-	 *
-	 *   The click gives an absolute x coordinate. We convert it to
-	 *   a byte offset by:
-	 *     1. Subtracting the left padding (rect.x + 1).
-	 *     2. Adding the current scroll offset.
-	 *     3. Clamping to [0, len].
-	 */
-	if (ev == TUI_MOUSE_EVENT_CLICK &&
-		tui_rect_contains(ia->base.rect, x, y)) {
-		int rel_x   = x - (ia->base.rect.x + 1);
-	int new_pos = ia->scroll_x + rel_x;
-	if (new_pos < 0) new_pos = 0;
-	if (new_pos > ia->len) new_pos = ia->len;
-	ia->cursor_pos = new_pos;
-		return 1;
-		}
-		return 0;
-}
-
-static void input_destroy(tui_widget *base)
-{
-	tui_inputarea *ia = (tui_inputarea *)base;
+	flv_inputarea *ia = (flv_inputarea *)base;
 	free(ia->buffer);
 	free(ia);
 }
 
-tui_inputarea *tui_inputarea_new(int width)
+flv_inputarea *flv_inputarea_new(int width)
 {
-	tui_inputarea *ia = calloc(1, sizeof(*ia));
+	flv_inputarea *ia = calloc(1, sizeof(*ia));
 	if (!ia) return NULL;
 
 	ia->base.vt.draw         = input_draw;
@@ -177,16 +142,21 @@ tui_inputarea *tui_inputarea_new(int width)
 	ia->buffer = calloc(1, ia->cap);
 	if (!ia->buffer) { free(ia); return NULL; }
 
-	ia->style_normal  = tui_style_make(TUI_COLOR_DEFAULT,
-									   TUI_COLOR_DEFAULT, 0);
-	ia->style_focused = tui_style_make(TUI_COLOR_DEFAULT,
-									   TUI_COLOR_DEFAULT,
-									TUI_ATTR_REVERSE);
-	ia->base.rect = tui_rect_make(0, 0, width, 1);
+	/* Default theme: no border, simple colors */
+	ia->base.theme.normal.border = flv_border_none();
+	ia->base.theme.normal.bg     = flv_style_make(FLV_COLOR_DEFAULT, FLV_COLOR_DEFAULT, 0);
+
+	ia->base.theme.hover.border  = flv_border_none();
+	ia->base.theme.hover.bg      = flv_style_make(FLV_COLOR_DEFAULT, 4, FLV_ATTR_BOLD); /* blue */
+
+	ia->base.theme.focused.border = flv_border_none();
+	ia->base.theme.focused.bg     = flv_style_make(15, 4, FLV_ATTR_BOLD);                /* white on blue */
+
+	ia->base.rect = flv_rect_make(0, 0, width, 1);
 	return ia;
 }
 
-void tui_inputarea_set_text(tui_inputarea *ia, const char *text)
+void flv_inputarea_set_text(flv_inputarea *ia, const char *text)
 {
 	if (!ia || !text) return;
 	size_t n = strlen(text);
@@ -203,7 +173,7 @@ void tui_inputarea_set_text(tui_inputarea *ia, const char *text)
 	ia->scroll_x   = 0;
 }
 
-const char *tui_inputarea_get_text(const tui_inputarea *ia)
+const char *flv_inputarea_get_text(const flv_inputarea *ia)
 {
 	return ia ? ia->buffer : NULL;
 }

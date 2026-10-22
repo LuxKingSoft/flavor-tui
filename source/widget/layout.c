@@ -2,10 +2,10 @@
 #include "widget/layout.h"
 #include <stdlib.h>
 
-static void layout_draw(tui_widget *base, tui_canvas *c)
+static void layout_draw(flv_widget *base, flv_canvas *c)
 {
-	tui_layout *l = (tui_layout *)base;
-	tui_rect r = l->base.rect;
+	flv_layout *l = (flv_layout *)base;
+	flv_rect r = l->base.rect;
 
 	if (r.w <= 0 || r.h <= 0) return;
 
@@ -52,13 +52,13 @@ static void layout_draw(tui_widget *base, tui_canvas *c)
 	 * numbers. For a layout this is acceptable; distributing the
 	 * remainder would add complexity without visual benefit.
 	 */
-	if (l->dir == TUI_LAYOUT_VERTICAL) {
+	if (l->dir == FLV_LAYOUT_VERTICAL) {
 		int total_spacing = l->spacing * (n - 1);
 		int child_h = (h - total_spacing) / n;
 
 		for (int i = 0; i < n; i++) {
-			l->children[i]->rect = tui_rect_make(x, y, w, child_h);
-			tui_widget_draw(l->children[i], c);
+			l->children[i]->rect = flv_rect_make(x, y, w, child_h);
+			flv_widget_draw(l->children[i], c);
 			y += child_h + l->spacing;
 		}
 	} else {
@@ -66,16 +66,16 @@ static void layout_draw(tui_widget *base, tui_canvas *c)
 		int child_w = (w - total_spacing) / n;
 
 		for (int i = 0; i < n; i++) {
-			l->children[i]->rect = tui_rect_make(x, y, child_w, h);
-			tui_widget_draw(l->children[i], c);
+			l->children[i]->rect = flv_rect_make(x, y, child_w, h);
+			flv_widget_draw(l->children[i], c);
 			x += child_w + l->spacing;
 		}
 	}
 }
 
-static int layout_handle_key(tui_widget *base, int key)
+static int layout_handle_key(flv_widget *base, int key)
 {
-	tui_layout *l = (tui_layout *)base;
+	flv_layout *l = (flv_layout *)base;
 	if (l->nchildren == 0) return 0;
 
 	/*
@@ -96,14 +96,14 @@ static int layout_handle_key(tui_widget *base, int key)
 	 * consume them, they bubble up to the layout's parent.
 	 */
 	if (l->focused_index >= 0 && l->focused_index < l->nchildren)
-		return tui_widget_handle_key(l->children[l->focused_index], key);
+		return flv_widget_handle_key(l->children[l->focused_index], key);
 	return 0;
 }
 
-static int layout_handle_mouse(tui_widget *base, tui_mouse_event ev,
+static int layout_handle_mouse(flv_widget *base, flv_mouse_event ev,
 							   int x, int y)
 {
-	tui_layout *l = (tui_layout *)base;
+	flv_layout *l = (flv_layout *)base;
 
 	/*
 	 * Click-to-focus logic:
@@ -111,9 +111,9 @@ static int layout_handle_mouse(tui_widget *base, tui_mouse_event ev,
 	 *   makes clicking a list inside a layout behave as expected:
 	 *   subsequent arrow keys go to that list.
 	 */
-	if (ev == TUI_MOUSE_EVENT_CLICK) {
+	if (ev == FLV_MOUSE_EVENT_CLICK) {
 		for (int i = 0; i < l->nchildren; i++) {
-			if (tui_rect_contains(l->children[i]->rect, x, y)) {
+			if (flv_rect_contains(l->children[i]->rect, x, y)) {
 				if (l->focused_index != i) {
 					if (l->focused_index >= 0 &&
 						l->focused_index < l->nchildren)
@@ -127,22 +127,22 @@ static int layout_handle_mouse(tui_widget *base, tui_mouse_event ev,
 	}
 
 	for (int i = 0; i < l->nchildren; i++) {
-		if (tui_widget_handle_mouse(l->children[i], ev, x, y))
+		if (flv_widget_handle_mouse(l->children[i], ev, x, y))
 			return 1;
 	}
 	return 0;
 }
 
-static void layout_destroy(tui_widget *base)
+static void layout_destroy(flv_widget *base)
 {
-	tui_layout *l = (tui_layout *)base;
+	flv_layout *l = (flv_layout *)base;
 	free(l->children);
 	free(l);
 }
 
-tui_layout *tui_layout_new(tui_layout_dir dir)
+flv_layout *flv_layout_new(flv_layout_dir dir)
 {
-	tui_layout *l = calloc(1, sizeof(*l));
+	flv_layout *l = calloc(1, sizeof(*l));
 	if (!l) return NULL;
 
 	l->base.vt.draw         = layout_draw;
@@ -156,14 +156,14 @@ tui_layout *tui_layout_new(tui_layout_dir dir)
 	return l;
 }
 
-flavor_error tui_layout_add(tui_layout *l, tui_widget *child)
+flv_error flv_layout_add(flv_layout *l, flv_widget *child)
 {
 	if (!l || !child) return FLV_INVALID_ARG;
 
 	if (l->nchildren >= l->cap) {
 		int new_cap = l->cap ? l->cap * 2 : 8;
-		tui_widget **tmp = realloc(l->children,
-								   new_cap * sizeof(tui_widget *));
+		flv_widget **tmp = realloc(l->children,
+								   new_cap * sizeof(flv_widget *));
 		if (!tmp) return FLV_NO_MEMORY;
 		l->children = tmp;
 		l->cap      = new_cap;
@@ -172,7 +172,7 @@ flavor_error tui_layout_add(tui_layout *l, tui_widget *child)
 	return FLV_OK;
 }
 
-void tui_layout_config(tui_layout *l, int margin, int spacing)
+void flv_layout_config(flv_layout *l, int margin, int spacing)
 {
 	if (!l) return;
 	l->margin  = margin;

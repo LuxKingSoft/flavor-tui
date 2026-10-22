@@ -20,24 +20,24 @@
  *
  *   The scrollbar never handles keyboard input. The owning widget is
  *   responsible for arrow / page / home / end keys and must call
- *   tui_scrollbar_set_state() before each draw to keep the visuals
+ *   flv_scrollbar_set_state() before each draw to keep the visuals
  *   in sync with the offset.
  *
  * State ownership:
  *   The scrollbar does not own the content. It receives total,
- *   visible, and offset through tui_scrollbar_set_state(). When the
+ *   visible, and offset through flv_scrollbar_set_state(). When the
  *   user interacts, it calls the registered callback with the new
  *   offset; the owning widget applies it to its own state and next
  *   draw picks up the change.
  */
 
 typedef enum {
-	TUI_SCROLLBAR_VERTICAL,
-	TUI_SCROLLBAR_HORIZONTAL
-} tui_scrollbar_orientation;
+	FLV_SCROLLBAR_VERTICAL,
+	FLV_SCROLLBAR_HORIZONTAL
+} flv_scrollbar_orientation;
 
 /*
- * tui_scroll_cb - Callback invoked when the user changes the offset.
+ * flv_scroll_cb - Callback invoked when the user changes the offset.
  *
  *   user       : pointer registered at construction time
  *   new_offset : the requested top of the viewport (>= 0)
@@ -47,11 +47,11 @@ typedef enum {
  * before invoking the callback, so additional clamping is only needed
  * if the widget has a different range than the one it reported.
  */
-typedef void (*tui_scroll_cb)(void *user, int new_offset);
+typedef void (*flv_scroll_cb)(void *user, int new_offset);
 
-typedef struct tui_scrollbar {
-	tui_widget base;
-	tui_scrollbar_orientation orientation;
+typedef struct flv_scrollbar {
+	flv_widget base;
+	flv_scrollbar_orientation orientation;
 
 	/* --- Range, injected by the owner ---------------------------- */
 	int total;      /* total number of items / lines in the content */
@@ -67,33 +67,33 @@ typedef struct tui_scrollbar {
 	int hover_part;           /* 0=none, 1=up, 2=down, 3=thumb      */
 
 	/* --- Styles -------------------------------------------------- */
-	tui_style track_style;
-	tui_style thumb_style;
-	tui_style btn_style;
-	tui_style btn_hover_style;
+	flv_style track_style;
+	flv_style thumb_style;
+	flv_style btn_style;
+	flv_style btn_hover_style;
 
 	/* --- Callback ------------------------------------------------ */
-	tui_scroll_cb on_scroll;
+	flv_scroll_cb on_scroll;
 	void         *on_scroll_user;
-} tui_scrollbar;
+} flv_scrollbar;
 
 /*
- * tui_scrollbar_new - Allocate a scrollbar.
+ * flv_scrollbar_new - Allocate a scrollbar.
  *
  * `cb` is called whenever the user changes the offset. `user` is
  * passed through unchanged. Returns NULL on OOM.
  */
-tui_scrollbar *tui_scrollbar_new(tui_scrollbar_orientation dir,
-								 tui_scroll_cb cb, void *user);
+flv_scrollbar *flv_scrollbar_new(flv_scrollbar_orientation dir,
+								 flv_scroll_cb cb, void *user);
 
 /*
- * tui_scrollbar_set_state - Synchronize the scrollbar with its owner.
+ * flv_scrollbar_set_state - Synchronize the scrollbar with its owner.
  *
  * Must be called before every draw, after the owner has updated its
  * own offset in response to keyboard input or application logic.
  * Without this call, the scrollbar's thumb would be stale.
  */
-void tui_scrollbar_set_state(tui_scrollbar *sb, int total, int visible,
+void flv_scrollbar_set_state(flv_scrollbar *sb, int total, int visible,
 							 int offset);
 
 #endif /* FLAVOR_SCROLLBAR_H */

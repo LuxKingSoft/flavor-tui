@@ -36,14 +36,14 @@
  *
  *   The interpolation is linear, so the thumb moves smoothly.
  */
-static void get_thumb_rect(const tui_scrollbar *sb, tui_rect *out_rect,
+static void get_thumb_rect(const flv_scrollbar *sb, flv_rect *out_rect,
 						   int *out_track_start, int *out_track_len)
 {
-	tui_rect r = sb->base.rect;
+	flv_rect r = sb->base.rect;
 	int max_offset = sb->total - sb->visible;
 	if (max_offset < 1) max_offset = 1;
 
-	if (sb->orientation == TUI_SCROLLBAR_VERTICAL) {
+	if (sb->orientation == FLV_SCROLLBAR_VERTICAL) {
 		int track_len = r.h - 2;
 		if (track_len < 1) track_len = 1;
 
@@ -55,7 +55,7 @@ static void get_thumb_rect(const tui_scrollbar *sb, tui_rect *out_rect,
 
 		*out_track_start = r.y + 1;
 		*out_track_len   = track_len;
-		*out_rect = tui_rect_make(r.x, thumb_y, 1, thumb_h);
+		*out_rect = flv_rect_make(r.x, thumb_y, 1, thumb_h);
 	} else {
 		int track_len = r.w - 2;
 		if (track_len < 1) track_len = 1;
@@ -68,19 +68,19 @@ static void get_thumb_rect(const tui_scrollbar *sb, tui_rect *out_rect,
 
 		*out_track_start = r.x + 1;
 		*out_track_len   = track_len;
-		*out_rect = tui_rect_make(thumb_x, r.y, thumb_w, 1);
+		*out_rect = flv_rect_make(thumb_x, r.y, thumb_w, 1);
 	}
 }
 
-static void scrollbar_draw(tui_widget *base, tui_canvas *c)
+static void scrollbar_draw(flv_widget *base, flv_canvas *c)
 {
-	tui_scrollbar *sb = (tui_scrollbar *)base;
-	tui_rect r = sb->base.rect;
+	flv_scrollbar *sb = (flv_scrollbar *)base;
+	flv_rect r = sb->base.rect;
 
 	if (r.w <= 0 || r.h <= 0) return;
 	if (sb->total <= sb->visible) return;   /* no scrollbar needed */
 
-		tui_rect thumb_r;
+		flv_rect thumb_r;
 	int track_start, track_len;
 	get_thumb_rect(sb, &thumb_r, &track_start, &track_len);
 
@@ -91,51 +91,51 @@ static void scrollbar_draw(tui_widget *base, tui_canvas *c)
 	 *   [│] <- track      (rows 1 to h-2)
 	 *   [▼] <- down arrow (row h-1)
 	 */
-	if (sb->orientation == TUI_SCROLLBAR_VERTICAL) {
-		tui_canvas_put(c, r.x, r.y, CHAR_UP,
+	if (sb->orientation == FLV_SCROLLBAR_VERTICAL) {
+		flv_canvas_put(c, r.x, r.y, CHAR_UP,
 					   sb->hover_part == 1 ? sb->btn_hover_style
 					   : sb->btn_style);
-		tui_canvas_put(c, r.x, r.y + r.h - 1, CHAR_DOWN,
+		flv_canvas_put(c, r.x, r.y + r.h - 1, CHAR_DOWN,
 					   sb->hover_part == 2 ? sb->btn_hover_style
 					   : sb->btn_style);
-		tui_canvas_vline(c, r.x, track_start, track_len,
+		flv_canvas_vline(c, r.x, track_start, track_len,
 						 CHAR_TRACK_V, sb->track_style);
-		tui_canvas_vline(c, thumb_r.x, thumb_r.y, thumb_r.h,
+		flv_canvas_vline(c, thumb_r.x, thumb_r.y, thumb_r.h,
 						 CHAR_THUMB_V, sb->thumb_style);
 	} else {
-		tui_canvas_put(c, r.x, r.y, CHAR_LEFT,
+		flv_canvas_put(c, r.x, r.y, CHAR_LEFT,
 					   sb->hover_part == 1 ? sb->btn_hover_style
 					   : sb->btn_style);
-		tui_canvas_put(c, r.x + r.w - 1, r.y, CHAR_RIGHT,
+		flv_canvas_put(c, r.x + r.w - 1, r.y, CHAR_RIGHT,
 					   sb->hover_part == 2 ? sb->btn_hover_style
 					   : sb->btn_style);
-		tui_canvas_hline(c, track_start, r.y, track_len,
+		flv_canvas_hline(c, track_start, r.y, track_len,
 						 CHAR_TRACK_H, sb->track_style);
-		tui_canvas_hline(c, thumb_r.x, thumb_r.y, thumb_r.w,
+		flv_canvas_hline(c, thumb_r.x, thumb_r.y, thumb_r.w,
 						 CHAR_THUMB_H, sb->thumb_style);
 	}
 }
 
-static int scrollbar_handle_mouse(tui_widget *base, tui_mouse_event ev,
+static int scrollbar_handle_mouse(flv_widget *base, flv_mouse_event ev,
 								  int x, int y)
 {
-	tui_scrollbar *sb = (tui_scrollbar *)base;
+	flv_scrollbar *sb = (flv_scrollbar *)base;
 
 	/*
 	 * Accept events outside our rect while dragging: the whole point
 	 * of drag is that the pointer can leave the widget and come back
 	 * without losing the drag.
 	 */
-	if (!tui_rect_contains(sb->base.rect, x, y) && !sb->is_dragging)
+	if (!flv_rect_contains(sb->base.rect, x, y) && !sb->is_dragging)
 		return 0;
 	if (sb->total <= sb->visible) return 0;
 
-	tui_rect thumb_r;
+	flv_rect thumb_r;
 	int track_start, track_len;
 	get_thumb_rect(sb, &thumb_r, &track_start, &track_len);
 	int max_offset = sb->total - sb->visible;
 
-	if (ev == TUI_MOUSE_EVENT_MOVE) {
+	if (ev == FLV_MOUSE_EVENT_MOVE) {
 		if (sb->is_dragging) {
 			/*
 			 * Drag math:
@@ -148,7 +148,7 @@ static int scrollbar_handle_mouse(tui_widget *base, tui_mouse_event ev,
 			 */
 			int dy = y - sb->drag_start_y;
 			int denom = track_len -
-			(sb->orientation == TUI_SCROLLBAR_VERTICAL
+			(sb->orientation == FLV_SCROLLBAR_VERTICAL
 			? thumb_r.h : thumb_r.w);
 			int move_offset = (denom > 0) ? (dy * max_offset) / denom : 0;
 			int new_off = sb->drag_start_offset + move_offset;
@@ -164,21 +164,21 @@ static int scrollbar_handle_mouse(tui_widget *base, tui_mouse_event ev,
 
 		/* Hover detection: which part is under the pointer? */
 		int old_hover = sb->hover_part;
-		if (tui_rect_contains(thumb_r, x, y)) sb->hover_part = 3;
-		else if (sb->orientation == TUI_SCROLLBAR_VERTICAL &&
+		if (flv_rect_contains(thumb_r, x, y)) sb->hover_part = 3;
+		else if (sb->orientation == FLV_SCROLLBAR_VERTICAL &&
 			y == sb->base.rect.y) sb->hover_part = 1;
-		else if (sb->orientation == TUI_SCROLLBAR_VERTICAL &&
+		else if (sb->orientation == FLV_SCROLLBAR_VERTICAL &&
 			y == sb->base.rect.y + sb->base.rect.h - 1) sb->hover_part = 2;
-		else if (sb->orientation == TUI_SCROLLBAR_HORIZONTAL &&
+		else if (sb->orientation == FLV_SCROLLBAR_HORIZONTAL &&
 			x == sb->base.rect.x) sb->hover_part = 1;
-		else if (sb->orientation == TUI_SCROLLBAR_HORIZONTAL &&
+		else if (sb->orientation == FLV_SCROLLBAR_HORIZONTAL &&
 			x == sb->base.rect.x + sb->base.rect.w - 1) sb->hover_part = 2;
 		else sb->hover_part = 0;
 		return (old_hover != sb->hover_part);
 	}
 
-	if (ev == TUI_MOUSE_EVENT_PRESS) {
-		if (tui_rect_contains(thumb_r, x, y)) {
+	if (ev == FLV_MOUSE_EVENT_PRESS) {
+		if (flv_rect_contains(thumb_r, x, y)) {
 			sb->is_dragging       = 1;
 			sb->drag_start_y      = y;
 			sb->drag_start_offset = sb->offset;
@@ -187,7 +187,7 @@ static int scrollbar_handle_mouse(tui_widget *base, tui_mouse_event ev,
 		return 0;
 	}
 
-	if (ev == TUI_MOUSE_EVENT_RELEASE) {
+	if (ev == FLV_MOUSE_EVENT_RELEASE) {
 		if (sb->is_dragging) {
 			sb->is_dragging = 0;
 			return 1;
@@ -195,7 +195,7 @@ static int scrollbar_handle_mouse(tui_widget *base, tui_mouse_event ev,
 		return 0;
 	}
 
-	if (ev == TUI_MOUSE_EVENT_CLICK) {
+	if (ev == FLV_MOUSE_EVENT_CLICK) {
 		/*
 		 * Page step math:
 		 *   delta = visible - 1, so the user sees one row of overlap
@@ -205,7 +205,7 @@ static int scrollbar_handle_mouse(tui_widget *base, tui_mouse_event ev,
 		 */
 		int delta = (sb->visible > 1) ? sb->visible - 1 : 1;
 
-		if (sb->orientation == TUI_SCROLLBAR_VERTICAL) {
+		if (sb->orientation == FLV_SCROLLBAR_VERTICAL) {
 			/* Click on the up arrow: scroll up one row. */
 			if (y == sb->base.rect.y) {
 				if (sb->on_scroll) {
@@ -243,12 +243,12 @@ static int scrollbar_handle_mouse(tui_widget *base, tui_mouse_event ev,
 	return 0;
 }
 
-static void scrollbar_destroy(tui_widget *base) { free(base); }
+static void scrollbar_destroy(flv_widget *base) { free(base); }
 
-tui_scrollbar *tui_scrollbar_new(tui_scrollbar_orientation dir,
-								 tui_scroll_cb cb, void *user)
+flv_scrollbar *flv_scrollbar_new(flv_scrollbar_orientation dir,
+								 flv_scroll_cb cb, void *user)
 {
-	tui_scrollbar *sb = calloc(1, sizeof(*sb));
+	flv_scrollbar *sb = calloc(1, sizeof(*sb));
 	if (!sb) return NULL;
 
 	sb->base.vt.draw         = scrollbar_draw;
@@ -259,20 +259,20 @@ tui_scrollbar *tui_scrollbar_new(tui_scrollbar_orientation dir,
 	sb->on_scroll     = cb;
 	sb->on_scroll_user = user;
 
-	sb->track_style = tui_style_make(TUI_COLOR_DEFAULT,
-									 TUI_COLOR_DEFAULT,
-								  TUI_ATTR_DIM);
-	sb->thumb_style = tui_style_make(TUI_COLOR_DEFAULT,
-									 TUI_COLOR_DEFAULT,
-								  TUI_ATTR_BOLD);
-	sb->btn_style   = tui_style_default();
-	sb->btn_hover_style = tui_style_make(TUI_COLOR_DEFAULT,
-										 TUI_COLOR_DEFAULT,
-									  TUI_ATTR_REVERSE);
+	sb->track_style = flv_style_make(FLV_COLOR_DEFAULT,
+									 FLV_COLOR_DEFAULT,
+								  FLV_ATTR_DIM);
+	sb->thumb_style = flv_style_make(FLV_COLOR_DEFAULT,
+									 FLV_COLOR_DEFAULT,
+								  FLV_ATTR_BOLD);
+	sb->btn_style   = flv_style_default();
+	sb->btn_hover_style = flv_style_make(FLV_COLOR_DEFAULT,
+										 FLV_COLOR_DEFAULT,
+									  FLV_ATTR_REVERSE);
 	return sb;
 }
 
-void tui_scrollbar_set_state(tui_scrollbar *sb, int total, int visible,
+void flv_scrollbar_set_state(flv_scrollbar *sb, int total, int visible,
 							 int offset)
 {
 	if (!sb) return;

@@ -13,31 +13,31 @@
  *   - Indices 0..7   : the eight standard ANSI colors.
  *   - Indices 8..15  : their bright variants (terminal-dependent).
  *   - Indices 16..255: the 256-color palette (terminal-dependent).
- *   - TUI_COLOR_DEFAULT (-1): terminal's default fg or bg.
+ *   - FLV_COLOR_DEFAULT (-1): terminal's default fg or bg.
  *
  *   The backend transparently falls back to fewer colors on terminals
  *   that do not support the full 256-color palette.
  *
  * Attributes:
- *   TUI_ATTR_REVERSE is the only one that can be implemented without
+ *   FLV_ATTR_REVERSE is the only one that can be implemented without
  *   extra color pairs: the backend simply swaps fg and bg for the
  *   cells it draws. This makes it cheap for hover states.
  */
 
 typedef enum {
-	TUI_ATTR_NONE      = 0,
-	TUI_ATTR_BOLD      = 1 << 0,
-	TUI_ATTR_DIM       = 1 << 1,
-	TUI_ATTR_UNDERLINE = 1 << 2,
-	TUI_ATTR_REVERSE   = 1 << 3,   /* swap fg and bg               */
-	TUI_ATTR_BLINK     = 1 << 4,
-	TUI_ATTR_ITALIC    = 1 << 5
-} tui_attr;
+	FLV_ATTR_NONE      = 0,
+	FLV_ATTR_BOLD      = 1 << 0,
+	FLV_ATTR_DIM       = 1 << 1,
+	FLV_ATTR_UNDERLINE = 1 << 2,
+	FLV_ATTR_REVERSE   = 1 << 3,   /* swap fg and bg               */
+	FLV_ATTR_BLINK     = 1 << 4,
+	FLV_ATTR_ITALIC    = 1 << 5
+} flv_attr;
 
-#define TUI_COLOR_DEFAULT (-1)
+#define FLV_COLOR_DEFAULT (-1)
 
 /*
- * tui_style - Combination of foreground color, background color, and
+ * flv_style - Combination of foreground color, background color, and
  *             text attributes.
  *
  * Passed by value throughout the toolkit. The backend maintains an
@@ -45,17 +45,17 @@ typedef enum {
  * many cells is nearly free after the first call.
  */
 typedef struct {
-	int      fg;          /* palette index, or TUI_COLOR_DEFAULT */
-	int      bg;          /* palette index, or TUI_COLOR_DEFAULT */
-	unsigned attrs;       /* bitwise OR of tui_attr values       */
-} tui_style;
+	int      fg;          /* palette index, or FLV_COLOR_DEFAULT */
+	int      bg;          /* palette index, or FLV_COLOR_DEFAULT */
+	unsigned attrs;       /* bitwise OR of flv_attr values       */
+} flv_style;
 
 /*
- * tui_style_make - Construct a style from its three components.
+ * flv_style_make - Construct a style from its three components.
  */
-static inline tui_style tui_style_make(int fg, int bg, unsigned attrs)
+static inline flv_style flv_style_make(int fg, int bg, unsigned attrs)
 {
-	tui_style s;
+	flv_style s;
 	s.fg    = fg;
 	s.bg    = bg;
 	s.attrs = attrs;
@@ -63,7 +63,7 @@ static inline tui_style tui_style_make(int fg, int bg, unsigned attrs)
 }
 
 /*
- * tui_style_default - A style that inherits everything from the
+ * flv_style_default - A style that inherits everything from the
  *                     terminal's defaults: default fg, default bg,
  *                     no attributes.
  *
@@ -71,10 +71,10 @@ static inline tui_style tui_style_make(int fg, int bg, unsigned attrs)
  * widgets that inherit from their surroundings (e.g., a window's
  * title_style inherits from the title bar when left as default).
  */
-static inline tui_style tui_style_default(void)
+static inline flv_style flv_style_default(void)
 {
-	return tui_style_make(TUI_COLOR_DEFAULT, TUI_COLOR_DEFAULT,
-						  TUI_ATTR_NONE);
+	return flv_style_make(FLV_COLOR_DEFAULT, FLV_COLOR_DEFAULT,
+						  FLV_ATTR_NONE);
 }
 
 #endif /* FLAVOR_ATTR_H */

@@ -31,7 +31,7 @@ static unsigned utf8_next_local(const char **p)
  *   one at the top, one at the bottom. The scrollbar widget expects
  *   to occupy a full-height column with arrows at the ends.
  */
-static int visible_rows(const tui_list *l)
+static int visible_rows(const flv_list *l)
 {
 	return l->base.rect.h - 2;
 }
@@ -50,7 +50,7 @@ static int visible_rows(const tui_list *l)
  *
  *   The result is clamped to [0, count - rows].
  */
-static void clamp_scroll(tui_list *l)
+static void clamp_scroll(flv_list *l)
 {
 	int rows = visible_rows(l);
 	if (rows <= 0) { l->scroll_top = 0; return; }
@@ -79,7 +79,7 @@ static void clamp_scroll(tui_list *l)
  */
 static void on_scrollbar_change(void *user, int new_offset)
 {
-	tui_list *l = (tui_list *)user;
+	flv_list *l = (flv_list *)user;
 	l->scroll_top = new_offset;
 	int rows = visible_rows(l);
 	if (l->cursor < l->scroll_top) l->cursor = l->scroll_top;
@@ -87,10 +87,10 @@ static void on_scrollbar_change(void *user, int new_offset)
 	if (l->cursor >= l->count) l->cursor = l->count - 1;
 }
 
-static void list_draw(tui_widget *base, tui_canvas *c)
+static void list_draw(flv_widget *base, flv_canvas *c)
 {
-	tui_list *l = (tui_list *)base;
-	tui_rect  r = l->base.rect;
+	flv_list *l = (flv_list *)base;
+	flv_rect  r = l->base.rect;
 
 	if (r.w <= 0 || r.h <= 2) return;
 
@@ -118,11 +118,11 @@ static void list_draw(tui_widget *base, tui_canvas *c)
 		 *   If both apply to the same row, the cursor wins because
 		 *   the user is actively looking at that row right now.
 		 */
-		tui_style s = l->item_style;
+		flv_style s = l->item_style;
 		if (idx == l->selected) s = l->selected_style;
 		if (idx == l->cursor)   s = l->cursor_style;
 
-		tui_canvas_fill(c, tui_rect_make(r.x, r.y + 1 + i, text_w, 1),
+		flv_canvas_fill(c, flv_rect_make(r.x, r.y + 1 + i, text_w, 1),
 						' ', s);
 
 		const char *p = l->items[idx];
@@ -130,7 +130,7 @@ static void list_draw(tui_widget *base, tui_canvas *c)
 		while (*p && col < text_w) {
 			unsigned cp = utf8_next_local(&p);
 			if (cp == 0) break;
-			tui_canvas_put(c, r.x + col, r.y + 1 + i, cp, s);
+			flv_canvas_put(c, r.x + col, r.y + 1 + i, cp, s);
 			col++;
 		}
 	}
@@ -141,15 +141,15 @@ static void list_draw(tui_widget *base, tui_canvas *c)
 	 *   thumb size and position to use.
 	 */
 	if (has_bar) {
-		l->scrollbar->base.rect = tui_rect_make(r.x + r.w - 1, r.y, 1, r.h);
-		tui_scrollbar_set_state(l->scrollbar, l->count, rows, l->scroll_top);
-		tui_widget_draw((tui_widget *)l->scrollbar, c);
+		l->scrollbar->base.rect = flv_rect_make(r.x + r.w - 1, r.y, 1, r.h);
+		flv_scrollbar_set_state(l->scrollbar, l->count, rows, l->scroll_top);
+		flv_widget_draw((flv_widget *)l->scrollbar, c);
 	}
 }
 
-static int list_handle_key(tui_widget *base, int key)
+static int list_handle_key(flv_widget *base, int key)
 {
-	tui_list *l = (tui_list *)base;
+	flv_list *l = (flv_list *)base;
 
 	/* Ignore keys unless focused. Focus is managed by the container. */
 	if (!l->base.focused || l->count == 0) return 0;
@@ -189,10 +189,10 @@ static int list_handle_key(tui_widget *base, int key)
 	return 0;
 }
 
-static int list_handle_mouse(tui_widget *base, tui_mouse_event ev,
+static int list_handle_mouse(flv_widget *base, flv_mouse_event ev,
 							 int x, int y)
 {
-	tui_list *l = (tui_list *)base;
+	flv_list *l = (flv_list *)base;
 
 	/*
 	 * Scrollbar priority:
@@ -201,18 +201,18 @@ static int list_handle_mouse(tui_widget *base, tui_mouse_event ev,
 	 *   fall outside its rect.
 	 */
 	if (l->count > (l->base.rect.h - 2)) {
-		if (tui_widget_handle_mouse((tui_widget *)l->scrollbar, ev, x, y))
+		if (flv_widget_handle_mouse((flv_widget *)l->scrollbar, ev, x, y))
 			return 1;
 	}
 
-	if (!tui_rect_contains(l->base.rect, x, y)) return 0;
+	if (!flv_rect_contains(l->base.rect, x, y)) return 0;
 
 	int r_w = l->base.rect.w;
 	int r_h = l->base.rect.h;
 	int is_scrollbar = (x == l->base.rect.x + r_w - 1) &&
 	(l->count > r_h - 2);
 
-	if (ev == TUI_MOUSE_EVENT_MOVE) {
+	if (ev == FLV_MOUSE_EVENT_MOVE) {
 		int redraw = 0;
 		if (is_scrollbar) {
 			int old = l->scrollbar_hover;
@@ -234,7 +234,7 @@ static int list_handle_mouse(tui_widget *base, tui_mouse_event ev,
 		return redraw;
 	}
 
-	if (ev == TUI_MOUSE_EVENT_CLICK) {
+	if (ev == FLV_MOUSE_EVENT_CLICK) {
 		if (is_scrollbar) {
 			/*
 			 * Legacy fallback for scrollbars that predate the
@@ -267,18 +267,18 @@ static int list_handle_mouse(tui_widget *base, tui_mouse_event ev,
 	return 0;
 }
 
-static void list_destroy(tui_widget *base)
+static void list_destroy(flv_widget *base)
 {
-	tui_list *l = (tui_list *)base;
-	tui_widget_destroy((tui_widget *)l->scrollbar);
-	tui_list_clear(l);
+	flv_list *l = (flv_list *)base;
+	flv_widget_destroy((flv_widget *)l->scrollbar);
+	flv_list_clear(l);
 	free(l->items);
 	free(l);
 }
 
-tui_list *tui_list_new(void)
+flv_list *flv_list_new(void)
 {
-	tui_list *l = calloc(1, sizeof(*l));
+	flv_list *l = calloc(1, sizeof(*l));
 	if (!l) return NULL;
 
 	l->base.vt.draw         = list_draw;
@@ -289,28 +289,28 @@ tui_list *tui_list_new(void)
 	l->cursor         = -1;
 	l->selected       = -1;
 	l->scrollbar_hover = 0;
-	l->scrollbar = tui_scrollbar_new(TUI_SCROLLBAR_VERTICAL,
+	l->scrollbar = flv_scrollbar_new(FLV_SCROLLBAR_VERTICAL,
 									 on_scrollbar_change, l);
 
-	l->item_style     = tui_style_default();
-	l->cursor_style   = tui_style_make(TUI_COLOR_DEFAULT, 4, TUI_ATTR_BOLD);
-	l->selected_style = tui_style_make(TUI_COLOR_DEFAULT, 2, TUI_ATTR_BOLD);
+	l->item_style     = flv_style_default();
+	l->cursor_style   = flv_style_make(FLV_COLOR_DEFAULT, 4, FLV_ATTR_BOLD);
+	l->selected_style = flv_style_make(FLV_COLOR_DEFAULT, 2, FLV_ATTR_BOLD);
 
-	l->scrollbar_track_style = tui_style_make(TUI_COLOR_DEFAULT,
-											  TUI_COLOR_DEFAULT,
-										   TUI_ATTR_DIM);
-	l->scrollbar_thumb_style = tui_style_make(TUI_COLOR_DEFAULT,
-											  TUI_COLOR_DEFAULT,
-										   TUI_ATTR_BOLD);
-	l->scrollbar_btn_style   = tui_style_default();
-	l->scrollbar_btn_hover_style = tui_style_make(TUI_COLOR_DEFAULT,
-												  TUI_COLOR_DEFAULT,
-											   TUI_ATTR_BOLD | TUI_ATTR_REVERSE);
+	l->scrollbar_track_style = flv_style_make(FLV_COLOR_DEFAULT,
+											  FLV_COLOR_DEFAULT,
+										   FLV_ATTR_DIM);
+	l->scrollbar_thumb_style = flv_style_make(FLV_COLOR_DEFAULT,
+											  FLV_COLOR_DEFAULT,
+										   FLV_ATTR_BOLD);
+	l->scrollbar_btn_style   = flv_style_default();
+	l->scrollbar_btn_hover_style = flv_style_make(FLV_COLOR_DEFAULT,
+												  FLV_COLOR_DEFAULT,
+											   FLV_ATTR_BOLD | FLV_ATTR_REVERSE);
 
 	return l;
 }
 
-flavor_error tui_list_add(tui_list *l, const char *text)
+flv_error flv_list_add(flv_list *l, const char *text)
 {
 	if (!l || !text) return FLV_INVALID_ARG;
 
@@ -332,7 +332,7 @@ flavor_error tui_list_add(tui_list *l, const char *text)
 	return FLV_OK;
 }
 
-void tui_list_clear(tui_list *l)
+void flv_list_clear(flv_list *l)
 {
 	if (!l) return;
 	for (int i = 0; i < l->count; i++) free(l->items[i]);
@@ -342,8 +342,8 @@ void tui_list_clear(tui_list *l)
 	l->scroll_top = 0;
 }
 
-void tui_list_set_on_activate(tui_list *l,
-							  void (*cb)(tui_list *self, int index,
+void flv_list_set_on_activate(flv_list *l,
+							  void (*cb)(flv_list *self, int index,
 										 void *user),
 							  void *user)
 {
@@ -352,12 +352,12 @@ void tui_list_set_on_activate(tui_list *l,
 	l->on_activate_user = user;
 }
 
-int tui_list_get_selected_index(const tui_list *l)
+int flv_list_get_selected_index(const flv_list *l)
 {
 	return l ? l->selected : -1;
 }
 
-const char *tui_list_get_selected_text(const tui_list *l)
+const char *flv_list_get_selected_text(const flv_list *l)
 {
 	if (!l || l->selected < 0 || l->selected >= l->count) return NULL;
 	return l->items[l->selected];

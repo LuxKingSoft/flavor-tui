@@ -1,85 +1,163 @@
 #include "widget/form.h"
 #include <stdlib.h>
 
-static void form_draw(tui_widget *base, tui_canvas *c)
+/*
+ * on_scrollbar_change - Callback invoked by the scrollbar.
+ * Updates the form's scroll position.
+ */
+static void on_scrollbar_change(void *user, int new_offset)
 {
-	tui_form *f = (tui_form *)base;
-	tui_rect r = f->base.rect;
+	flv_form *f = (flv_form *)user;
+	f->scroll_top = new_offset;
+}
+
+/*
+ * ensure_visible - Adjust scroll_top so the focused child is visible.
+ */
+static void ensure_visible(flv_form *f)
+{
+	if (f->focused_index < 0 || f->focused_index >= f->nchildren) return;
+
+	int r_h = f->base.rect.h;
+	int content_y = f->margin;
+	int child_h = 0;
+
+	for (int i = 0; i <= f->focused_index; i++) {
+		child_h = f->children[i]->rect.h ? f->children[i]->rect.h : 3;
+		if (i < f->focused_index) {
+			content_y += child_h + f->spacing;
+		}
+	}
+
+	if (content_y - f->scroll_top < f->margin) {
+		f->scroll_top = content_y - f->margin;
+	} else if (content_y + child_h - f->scroll_top > r_h - f->margin) {
+		f->scroll_top = content_y + child_h - r_h + f->margin;
+	}
+	if (f->scroll_top < 0) f->scroll_top = 0;
+}
+
+static void form_draw(flv_widget *base, flv_canvas *c)
+{
+	flv_form *f = (flv_form *)base;
+	flv_rect r = f->base.rect;
 	if (r.w <= 0 || r.h <= 0) return;
 
-	int y = r.y + f->margin;
-
-	/*
-	 * Vertical stacking logic:
-	 *
-	 *   y
-	 *   +---------------------------+
-	 *   | margin                    | <- top margin
-	 *   +---------------------------+
-	 *   | child 1                   | <- child_h
-	 *   +---------------------------+
-	 *   | spacing                   | <- gap
-	 *   +---------------------------+
-	 *   | child 2                   |
-	 *   +---------------------------+
-	 *
-	 * Each child keeps its own height. If a child has no height yet
-	 * (0), we give it 3 cells, which is the natural height for a
-	 * bordered button or input field.
-	 */
+	int content_height = 0;
 	for (int i = 0; i < f->nchildren; i++) {
-		tui_widget *child = f->children[i];
+		if (f->children[i]->rect.h == 0) f->children[i]->rect.h = 3;
+		content_height += f->children[i]->rect.h + f->spacing;
+	}
+	content_height -= f->spacing;
+	content_height += f->margin * 2;
+
+	int has_bar = (content_height > r.h);
+	int avail_w = r.w - (f->margin * 2) - (has_bar ? 1 : 0);
+
+	int y = r.y + f->margin - f->scroll_top;
+
+	for (int i = 0; i < f->nchildren; i++) {
+		flv_widget *child = f->children[i];
 
 		child->rect.x = r.x + f->margin;
-		child->rect.w = r.w - (f->margin * 2);
+		child->rect.w = avail_w;
 		child->rect.y = y;
-		if (child->rect.h == 0) child->rect.h = 3;
 
-		tui_widget_draw(child, c);
-		y += child->rect.h + f->spacing;
+		/* Draw only if visible */
+		if (child->rect.y + child->rect.h > r.y + f->margin &&
+			child->rect.y < r.y + r.h - f->margin) {
+			flv_widget_draw(child, c);
+			}
+			y += child->rect.h + f->spacing;
+	}
+
+	if (has_bar) {
+		f->scrollbar->base.rect = flv_rect_make(r.x + r.w - 1, r.y, 1, r.h);
+		flv_scrollbar_set_state(f->scrollbar, content_height, r.h, f->scroll_top);
+		flv_widget_draw((flv_widget *)f->scrollbar, c);
 	}
 }
 
-static int form_handle_key(tui_widget *base, int key)
+static int form_handle_key(flv_widget *base, int key)
 {
-	tui_form *f = (tui_form *)base;
+	flv_form *f = (flv_form *)base;
 	if (f->nchildren == 0) return 0;
 
-	/*
-	 * Tab and Shift-Tab cycle focus.
-	 * All other keys are forwarded to the currently focused child.
-	 */
 	if (key == '\t') {
 		f->children[f->focused_index]->focused = 0;
 		f->focused_index = (f->focused_index + 1) % f->nchildren;
 		f->children[f->focused_index]->focused = 1;
+		ensure_visible(f);
 		return 1;
 	}
 
-	if (key == 0401) {   /* Shift-Tab / KEY_BTAB */
+	if (key == 0401) { /* Shift-Tab */
 		f->children[f->focused_index]->focused = 0;
-		f->focused_index =
-		(f->focused_index - 1 + f->nchildren) % f->nchildren;
+		f->focused_index = (f->focused_index - 1 + f->nchildren) % f->nchildren;
 		f->children[f->focused_index]->focused = 1;
+		ensure_visible(f);
 		return 1;
 	}
 
-	return tui_widget_handle_key(f->children[f->focused_index], key);
+	/* If the form itself is scrollable, handle Up/Down/Page keys if the focused child doesn't */
+	if (!flv_widget_handle_key(f->children[f->focused_index], key)) {
+		int r_h = f->base.rect.h;
+		int content_height = 0;
+		for (int i = 0; i < f->nchildren; i++) {
+			content_height += f->children[i]->rect.h + f->spacing;
+		}
+		content_height -= f->spacing;
+		content_height += f->margin * 2;
+		int max_top = content_height - r_h;
+		if (max_top < 0) max_top = 0;
+
+		if (key == 0403) { /* Up */
+			if (f->scroll_top > 0) f->scroll_top--;
+			return 1;
+		} else if (key == 0402) { /* Down */
+			if (f->scroll_top < max_top) f->scroll_top++;
+			return 1;
+		} else if (key == 0523) { /* Page Up */
+			f->scroll_top -= r_h; if (f->scroll_top < 0) f->scroll_top = 0;
+			return 1;
+		} else if (key == 0522) { /* Page Down */
+			f->scroll_top += r_h; if (f->scroll_top > max_top) f->scroll_top = max_top;
+			return 1;
+		} else if (key == 0406) { /* Home */
+			f->scroll_top = 0;
+			return 1;
+		} else if (key == 0550) { /* End */
+			f->scroll_top = max_top;
+			return 1;
+		}
+	} else {
+		return 1;
+	}
+
+	return 0;
 }
 
-static int form_handle_mouse(tui_widget *base, tui_mouse_event ev,
+static int form_handle_mouse(flv_widget *base, flv_mouse_event ev,
 							 int x, int y)
 {
-	tui_form *f = (tui_form *)base;
+	flv_form *f = (flv_form *)base;
 
-	/*
-	 * Clicking a child gives it focus. This is what makes clicking
-	 * an input field in a form behave as expected: subsequent typing
-	 * goes to that field.
-	 */
-	if (ev == TUI_MOUSE_EVENT_CLICK) {
+	/* Scrollbar has priority */
+	int content_height = 0;
+	for (int i = 0; i < f->nchildren; i++) {
+		content_height += f->children[i]->rect.h + f->spacing;
+	}
+	content_height -= f->spacing;
+	content_height += f->margin * 2;
+
+	if (content_height > f->base.rect.h) {
+		if (flv_widget_handle_mouse((flv_widget *)f->scrollbar, ev, x, y))
+			return 1;
+	}
+
+	if (ev == FLV_MOUSE_EVENT_CLICK) {
 		for (int i = 0; i < f->nchildren; i++) {
-			if (tui_rect_contains(f->children[i]->rect, x, y)) {
+			if (flv_rect_contains(f->children[i]->rect, x, y)) {
 				if (f->focused_index != i) {
 					f->children[f->focused_index]->focused = 0;
 					f->focused_index = i;
@@ -91,22 +169,23 @@ static int form_handle_mouse(tui_widget *base, tui_mouse_event ev,
 	}
 
 	for (int i = 0; i < f->nchildren; i++) {
-		if (tui_widget_handle_mouse(f->children[i], ev, x, y))
+		if (flv_widget_handle_mouse(f->children[i], ev, x, y))
 			return 1;
 	}
 	return 0;
 }
 
-static void form_destroy(tui_widget *base)
+static void form_destroy(flv_widget *base)
 {
-	tui_form *f = (tui_form *)base;
+	flv_form *f = (flv_form *)base;
+	flv_widget_destroy((flv_widget *)f->scrollbar);
 	free(f->children);
 	free(f);
 }
 
-tui_form *tui_form_new(void)
+flv_form *flv_form_new(void)
 {
-	tui_form *f = calloc(1, sizeof(*f));
+	flv_form *f = calloc(1, sizeof(*f));
 	if (!f) return NULL;
 
 	f->base.vt.draw         = form_draw;
@@ -116,23 +195,23 @@ tui_form *tui_form_new(void)
 
 	f->margin  = 1;
 	f->spacing = 1;
+	f->scrollbar = flv_scrollbar_new(FLV_SCROLLBAR_VERTICAL, on_scrollbar_change, f);
 	return f;
 }
 
-void tui_form_add(tui_form *f, tui_widget *child)
+void flv_form_add(flv_form *f, flv_widget *child)
 {
 	if (!f || !child) return;
 
 	if (f->nchildren >= f->cap) {
 		f->cap = f->cap ? f->cap * 2 : 8;
-		f->children = realloc(f->children,
-							  f->cap * sizeof(tui_widget *));
+		f->children = realloc(f->children, f->cap * sizeof(flv_widget *));
 	}
 	if (f->nchildren == 0) child->focused = 1;
 	f->children[f->nchildren++] = child;
 }
 
-void tui_form_config(tui_form *f, int margin, int spacing)
+void flv_form_config(flv_form *f, int margin, int spacing)
 {
 	if (!f) return;
 	f->margin  = margin;

@@ -41,7 +41,7 @@ static int              g_cache_count = 0;
 static int              g_next_pair   = 1;
 static int              g_colors_ok   = 0;
 
-void tui_backend_init(void)
+void flv_backend_init(void)
 {
 	if (g_colors_ok) return;              /* idempotent */
 
@@ -55,7 +55,7 @@ void tui_backend_init(void)
 	g_next_pair   = 1;
 }
 
-void tui_backend_shutdown(void)
+void flv_backend_shutdown(void)
 {
 	g_cache_count = 0;
 	g_next_pair   = 1;
@@ -74,8 +74,8 @@ static short pair_for(int fg, int bg)
 {
 	if (!g_colors_ok) return 0;
 
-	int nfg = (fg == TUI_COLOR_DEFAULT) ? -1 : fg;
-	int nbg = (bg == TUI_COLOR_DEFAULT) ? -1 : bg;
+	int nfg = (fg == FLV_COLOR_DEFAULT) ? -1 : fg;
+	int nbg = (bg == FLV_COLOR_DEFAULT) ? -1 : bg;
 
 	for (int i = 0; i < g_cache_count; i++) {
 		if (g_cache[i].fg == nfg && g_cache[i].bg == nbg)
@@ -101,9 +101,9 @@ static short pair_for(int fg, int bg)
 /*  Canvas state                                                       */
 /* ------------------------------------------------------------------ */
 
-struct tui_canvas {
+struct flv_canvas {
 	WINDOW  *win;
-	tui_rect rect;
+	flv_rect rect;
 };
 
 /* ------------------------------------------------------------------ */
@@ -114,7 +114,7 @@ struct tui_canvas {
  * canvas_put - Draw a single codepoint.
  *
  * Clipping logic:
- *   We check tui_rect_contains() before drawing. This is what makes
+ *   We check flv_rect_contains() before drawing. This is what makes
  *   the widget system safe: a widget can accidentally try to draw
  *   outside its rect and nothing bad happens.
  *
@@ -123,16 +123,16 @@ struct tui_canvas {
  *   characters (Unicode), which is mandatory for box-drawing and
  *   Nerd Font icons.
  */
-static void canvas_put(tui_canvas *c, int x, int y,
-					   unsigned cp, tui_style s)
+static void canvas_put(flv_canvas *c, int x, int y,
+					   unsigned cp, flv_style s)
 {
-	if (!tui_rect_contains(c->rect, x, y)) return;
+	if (!flv_rect_contains(c->rect, x, y)) return;
 
 	int attr = COLOR_PAIR(pair_for(s.fg, s.bg));
-	if (s.attrs & TUI_ATTR_BOLD)      attr |= A_BOLD;
-	if (s.attrs & TUI_ATTR_DIM)       attr |= A_DIM;
-	if (s.attrs & TUI_ATTR_UNDERLINE) attr |= A_UNDERLINE;
-	if (s.attrs & TUI_ATTR_REVERSE)   attr |= A_REVERSE;
+	if (s.attrs & FLV_ATTR_BOLD)      attr |= A_BOLD;
+	if (s.attrs & FLV_ATTR_DIM)       attr |= A_DIM;
+	if (s.attrs & FLV_ATTR_UNDERLINE) attr |= A_UNDERLINE;
+	if (s.attrs & FLV_ATTR_REVERSE)   attr |= A_REVERSE;
 
 	wchar_t wc = (wchar_t)cp;
 	wattron(c->win, attr);
@@ -144,10 +144,10 @@ static void canvas_put(tui_canvas *c, int x, int y,
 /*  Public canvas API                                                  */
 /* ------------------------------------------------------------------ */
 
-tui_rect tui_canvas_rect(const tui_canvas *c) { return c->rect; }
+flv_rect flv_canvas_rect(const flv_canvas *c) { return c->rect; }
 
-flavor_error tui_canvas_put(tui_canvas *c, int x, int y,
-							unsigned cp, tui_style s)
+flv_error flv_canvas_put(flv_canvas *c, int x, int y,
+							unsigned cp, flv_style s)
 {
 	if (!c || cp == 0) return FLV_INVALID_ARG;
 	canvas_put(c, x, y, cp, s);
@@ -155,7 +155,7 @@ flavor_error tui_canvas_put(tui_canvas *c, int x, int y,
 }
 
 /*
- * tui_canvas_text - Draw a UTF-8 string.
+ * flv_canvas_text - Draw a UTF-8 string.
  *
  * UTF-8 decoding logic:
  *   We do a manual decode because we need to advance by one cell per
@@ -168,8 +168,8 @@ flavor_error tui_canvas_put(tui_canvas *c, int x, int y,
  *   This is essential for widget text that might be wider than the
  *   allocated space.
  */
-int tui_canvas_text(tui_canvas *c, int x, int y,
-					const char *utf8, tui_style s)
+int flv_canvas_text(flv_canvas *c, int x, int y,
+					const char *utf8, flv_style s)
 {
 	int col = 0;
 	const char *p = utf8;
@@ -195,22 +195,22 @@ int tui_canvas_text(tui_canvas *c, int x, int y,
 	return col;
 }
 
-void tui_canvas_fill(tui_canvas *c, tui_rect r,
-					 unsigned cp, tui_style s)
+void flv_canvas_fill(flv_canvas *c, flv_rect r,
+					 unsigned cp, flv_style s)
 {
 	for (int y = r.y; y < r.y + r.h; y++)
 		for (int x = r.x; x < r.x + r.w; x++)
 			canvas_put(c, x, y, cp, s);
 }
 
-void tui_canvas_hline(tui_canvas *c, int x, int y, int len,
-					  unsigned cp, tui_style s)
+void flv_canvas_hline(flv_canvas *c, int x, int y, int len,
+					  unsigned cp, flv_style s)
 {
 	for (int i = 0; i < len; i++) canvas_put(c, x + i, y, cp, s);
 }
 
-void tui_canvas_vline(tui_canvas *c, int x, int y, int len,
-					  unsigned cp, tui_style s)
+void flv_canvas_vline(flv_canvas *c, int x, int y, int len,
+					  unsigned cp, flv_style s)
 {
 	for (int i = 0; i < len; i++) canvas_put(c, x, y + i, cp, s);
 }
@@ -219,18 +219,18 @@ void tui_canvas_vline(tui_canvas *c, int x, int y, int len,
 /*  Backend-specific helpers                                           */
 /* ------------------------------------------------------------------ */
 
-tui_canvas *tui_backend_canvas_from_window(WINDOW *win, tui_rect r)
+flv_canvas *flv_backend_canvas_from_window(WINDOW *win, flv_rect r)
 {
-	tui_canvas *c = malloc(sizeof(*c));
+	flv_canvas *c = malloc(sizeof(*c));
 	if (!c) return NULL;
 	c->win  = win;
 	c->rect = r;
 	return c;
 }
 
-void tui_backend_canvas_free(tui_canvas *c) { free(c); }
+void flv_backend_canvas_free(flv_canvas *c) { free(c); }
 
-void tui_backend_enable_mouse(void)
+void flv_backend_enable_mouse(void)
 {
 	mousemask(ALL_MOUSE_EVENTS | REPORT_MOUSE_POSITION, NULL);
 
@@ -244,7 +244,7 @@ void tui_backend_enable_mouse(void)
 	fflush(stdout);
 }
 
-void tui_backend_disable_mouse(void)
+void flv_backend_disable_mouse(void)
 {
 	/*
 	 * Disable every mouse reporting mode we might have enabled.
