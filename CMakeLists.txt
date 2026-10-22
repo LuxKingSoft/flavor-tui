@@ -58,11 +58,13 @@ target_compile_definitions(flavorcurses PRIVATE _XOPEN_SOURCE=700)
 
 # --- EXAMPLES ---
 if(BUILD_EXAMPLES)
-    add_executable(flavor_example_list examples/lists.c)
-    target_link_libraries(flavor_example_list PRIVATE flavorcurses)
-
-    add_executable(flavor_example_form examples/form.c)
-    target_link_libraries(flavor_example_form PRIVATE flavorcurses)
+    file(GLOB EXAMPLE_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/examples/*.c)
+    foreach(example_src ${EXAMPLE_SOURCES})
+        get_filename_component(example_name ${example_src} NAME_WE)
+        set(target_name "flavor_example_${example_name}")
+        add_executable(${target_name} ${example_src})
+        target_link_libraries(${target_name} PRIVATE flavorcurses)
+    endforeach()
 endif()
 
 # --- INSTALLATION (make install) ---
