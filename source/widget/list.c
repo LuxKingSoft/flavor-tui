@@ -1,10 +1,11 @@
 #include "core/error.h"
+#include "core/utf8.h"
 #include "widget/list.h"
 #include <stdlib.h>
 #include <string.h>
 
 /* Minimal UTF-8 decoder. Returns the codepoint at *p and advances *p. */
-static unsigned utf8_next_local(const char **p)
+/*static unsigned utf8_next_local(const char **p)
 {
 	const unsigned char *s = (const unsigned char *)*p;
 	if (!*s) return 0;
@@ -22,7 +23,7 @@ static unsigned utf8_next_local(const char **p)
 	}
 	*p += extra + 1;
 	return cp;
-}
+}*/
 
 /*
  * visible_rows - Number of item rows that fit in the list.
@@ -122,13 +123,12 @@ static void list_draw(flv_widget *base, flv_canvas *c)
 		if (idx == l->selected) s = l->selected_style;
 		if (idx == l->cursor)   s = l->cursor_style;
 
-		flv_canvas_fill(c, flv_rect_make(r.x, r.y + 1 + i, text_w, 1),
-						' ', s);
+		flv_canvas_fill(c, flv_rect_make(r.x, r.y + 1 + i, text_w, 1), ' ', s);
 
 		const char *p = l->items[idx];
 		int col = 0;
 		while (*p && col < text_w) {
-			unsigned cp = utf8_next_local(&p);
+			unsigned cp = flv_utf8_decode_next(&p);
 			if (cp == 0) break;
 			flv_canvas_put(c, r.x + col, r.y + 1 + i, cp, s);
 			col++;
@@ -156,9 +156,6 @@ static int list_handle_key(flv_widget *base, int key)
 
 	int rows = visible_rows(l);
 	if (rows <= 0) rows = 1;
-
-	/* Any keyboard navigation cancels scrollbar hover. */
-	l->scrollbar_hover = 0;
 
 	switch (key) {
 		case 0403: case 'k':   /* Up */
@@ -209,58 +206,30 @@ static int list_handle_mouse(flv_widget *base, flv_mouse_event ev,
 
 	int r_w = l->base.rect.w;
 	int r_h = l->base.rect.h;
-	int is_scrollbar = (x == l->base.rect.x + r_w - 1) &&
-	(l->count > r_h - 2);
+	int is_scrollbar = (x == l->base.rect.x + r_w - 1) && (l->count > r_h - 2);
 
+	/* Mouse movement / hover */
 	if (ev == FLV_MOUSE_EVENT_MOVE) {
-		int redraw = 0;
-		if (is_scrollbar) {
-			int old = l->scrollbar_hover;
-			if (y == l->base.rect.y)               l->scrollbar_hover = 1;
-			else if (y == l->base.rect.y + r_h - 1) l->scrollbar_hover = 2;
-			else                                    l->scrollbar_hover = 3;
-			if (old != l->scrollbar_hover) redraw = 1;
-		} else {
+		if (!is_scrollbar) {
 			int row = y - l->base.rect.y - 1;
 			int idx = l->scroll_top + row;
 			if (idx >= 0 && idx < l->count) {
-				if (l->cursor != idx) { l->cursor = idx; redraw = 1; }
-			}
-			if (l->scrollbar_hover != 0) {
-				l->scrollbar_hover = 0;
-				redraw = 1;
+				if (l->cursor != idx) { l->cursor = idx; return 1; }
 			}
 		}
-		return redraw;
+		return 0;
 	}
 
+	/* Click */
 	if (ev == FLV_MOUSE_EVENT_CLICK) {
-		if (is_scrollbar) {
-			/*
-			 * Legacy fallback for scrollbars that predate the
-			 * standalone widget. Modern lists route through the
-			 * scrollbar first, so this path is only hit when the
-			 * scrollbar itself declines (e.g., click on empty
-			 * space past the thumb).
-			 */
-			if (y == l->base.rect.y) {
-				if (l->scroll_top > 0) l->scroll_top--;
-				return 1;
-			} else if (y == l->base.rect.y + r_h - 1) {
-				int max_top = l->count - (r_h - 2);
-				if (l->scroll_top < max_top) l->scroll_top++;
-				return 1;
-			}
-			return 0;
-		}
+		if (is_scrollbar) return 0; /* Already handled by scrollbar widget */
 
 		int row = y - l->base.rect.y - 1;
 		int idx = l->scroll_top + row;
 		if (idx >= 0 && idx < l->count) {
 			l->cursor   = idx;
 			l->selected = idx;
-			if (l->on_activate)
-				l->on_activate(l, l->selected, l->on_activate_user);
+			if (l->on_activate) l->on_activate(l, l->selected, l->on_activate_user);
 			return 1;
 		}
 	}
@@ -288,24 +257,12 @@ flv_list *flv_list_new(void)
 
 	l->cursor         = -1;
 	l->selected       = -1;
-	l->scrollbar_hover = 0;
 	l->scrollbar = flv_scrollbar_new(FLV_SCROLLBAR_VERTICAL,
 									 on_scrollbar_change, l);
 
 	l->item_style     = flv_style_default();
 	l->cursor_style   = flv_style_make(FLV_COLOR_DEFAULT, 4, FLV_ATTR_BOLD);
 	l->selected_style = flv_style_make(FLV_COLOR_DEFAULT, 2, FLV_ATTR_BOLD);
-
-	l->scrollbar_track_style = flv_style_make(FLV_COLOR_DEFAULT,
-											  FLV_COLOR_DEFAULT,
-										   FLV_ATTR_DIM);
-	l->scrollbar_thumb_style = flv_style_make(FLV_COLOR_DEFAULT,
-											  FLV_COLOR_DEFAULT,
-										   FLV_ATTR_BOLD);
-	l->scrollbar_btn_style   = flv_style_default();
-	l->scrollbar_btn_hover_style = flv_style_make(FLV_COLOR_DEFAULT,
-												  FLV_COLOR_DEFAULT,
-											   FLV_ATTR_BOLD | FLV_ATTR_REVERSE);
 
 	return l;
 }

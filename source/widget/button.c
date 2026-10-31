@@ -10,8 +10,8 @@ static void button_draw(flv_widget *base, flv_canvas *c)
 
 	/* Pressed is button-specific, overrides normal theme */
 	flv_style s = state->bg;
-	flv_border_style bs = state->border;
-	flv_style bcs = state->border_color;
+	//flv_border_style bs = state->border;
+	//flv_style bcs = state->border_color;
 	if (b->is_pressing)      s = b->style_pressed;
 
 	/* Fill the background with the chosen style. */
@@ -143,20 +143,3 @@ void flv_button_set_size(flv_button *b, int w, int h)
 	b->base.rect.w = w;
 	b->base.rect.h = h;
 }
-
-/*void flv_button_set_styles(flv_button *b, flv_style normal,
-						   flv_style hover, flv_style pressed)
-{
-	if (!b) return;
-	b->style_normal  = normal;
-	b->style_hover   = hover;
-	b->style_pressed = pressed;
-}*/
-
-/*void flv_button_set_border(flv_button *b, flv_border_style border,
-						   flv_style border_style)
-{
-	if (!b) return;
-	b->border       = border;
-	b->border_style = border_style;
-}*/

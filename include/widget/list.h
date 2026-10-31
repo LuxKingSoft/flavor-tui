@@ -51,18 +51,13 @@ typedef struct flv_list {
 	int         scroll_top;     /* index of first visible item         */
 
 	/* --- Scrollbar ----------------------------------------------- */
-	int            scrollbar_hover;   /* legacy; kept for ABI stability */
+	// int            scrollbar_hover;   /* legacy; kept for ABI stability */
 	flv_scrollbar *scrollbar;
 
 	/* --- Styles -------------------------------------------------- */
 	flv_style   item_style;
 	flv_style   cursor_style;   /* hover / keyboard navigation         */
 	flv_style   selected_style; /* committed selection                 */
-
-	flv_style   scrollbar_track_style;
-	flv_style   scrollbar_thumb_style;
-	flv_style   scrollbar_btn_style;
-	flv_style   scrollbar_btn_hover_style;
 
 	/* --- Activation callback ------------------------------------ */
 	void      (*on_activate)(struct flv_list *self, int index,

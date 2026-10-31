@@ -2,10 +2,6 @@
  * form.c - Example: Data entry form with scrolling, colors, and borders.
  */
 
-/*
- * TODO: No SE ESTA RESPETANDO EL WIDTH Y EL HEIGHT MAS O MENOS (DADO QUE ES UNA TUI, LOS INPUTAREA SOLO PUEDEN TENER UNA FILA EN SU INTERIOR, PORQUE NO ADMITEN  \N  ETC COMO PARA PASAR A LA LINEA DE ABAJO, ASI QUE ASI ESTA BIEN, SIN EMBARGO, SI DEBE RESPECTAR EL WIDTH, QUE SE LE PASA (ACTUALMENTE SE DIBUJA UN INPUTAREA A todo O ANCHO DE LA PANTALLA)). LO MISMO ESTA OCURRIENDO CON EL BUTTON (EL CUAL SI PUEDE TENER EL WIDTH Y HEIGHT QUE EL USUARIO DECIDA (EL CUAL SE CUENTAN LOS ESPACIOS DENTRO DEL CUADRADO, O SEA, NO CUENTAN LAS DOS FILAS Y COLUMNAS DE LOS BORDES, QUE PUEDEN O NO SER AGREGADOS (ESTO ES PARA TODOS LOS WIDGETS EN GENERAL), ADEMAS, NO SE LE ESTA APLICANDO CREO QUE BORDE (DANDO LA OPCION DE APLICARLO Y QUE SE VEA EN DICHO CASO, HAY UN PROBLEMA AHORA CON EL ONHOVER, ONCLICK, ETC, SOLO SE VE E ONHOVER)).
- */
-
 #include "widget/border.h"
 #include "widget/window.h"
 #include "widget/form.h"
@@ -44,23 +40,19 @@ int main(void) {
 	flv_form *form = flv_form_new();
 	flv_form_config(form, 1, 1);
 
-	/*
-	 * Simple input without border.
-	 */
+	/* 1. Simple input without border. */
 	flv_inputarea *input1 = flv_inputarea_new(30);
 	flv_inputarea_set_text(input1, "No border (hover/focus)");
 	input1->base.rect.h = 1;
 	flv_form_add(form, (flv_widget *)input1);
 
-	/*
-	 * Rounded border, cyan inactive, green on hover, yellow on focus.
-	 */
+	/* Rounded border, cyan inactive, green on hover, yellow on focus. */
 	flv_inputarea *input2 = flv_inputarea_new(30);
 	flv_inputarea_set_text(input2, "Rounded border");
 	input2->base.rect.h = 3;
 
 	input2->base.theme.normal.border   = flv_border_rounded();
-	input2->base.theme.normal.border_color = flv_style_make(2, FLV_COLOR_DEFAULT, 0); /* Cyan */
+	input2->base.theme.normal.border_color = flv_style_make(6, FLV_COLOR_DEFAULT, 0); /* Cyan */
 	input2->base.theme.normal.bg       = flv_style_make(FLV_COLOR_DEFAULT, FLV_COLOR_DEFAULT, 0);
 
 	input2->base.theme.hover.border    = flv_border_rounded();
@@ -73,9 +65,7 @@ int main(void) {
 
 	flv_form_add(form, (flv_widget *)input2);
 
-	/*
-	 * Double border, red on hover, magenta on focus.
-	 */
+	/* Double border, red on hover, magenta on focus. */
 	flv_inputarea *input3 = flv_inputarea_new(10);
 	flv_inputarea_set_text(input3, "Double border");
 	input3->base.rect.h = 3;
@@ -94,9 +84,7 @@ int main(void) {
 
 	flv_form_add(form, (flv_widget *)input3);
 
-	/*
-	 * Filler inputs to demonstrate scrolling.
-	 */
+	/* Filler inputs. */
 	for (int i = 4; i <= 15; i++) {
 		char label[64];
 		snprintf(label, sizeof(label), "Filler input %d", i);
@@ -106,14 +94,15 @@ int main(void) {
 		flv_form_add(form, (flv_widget *)ia);
 	}
 
-	/*
-	 * Submit button at the bottom.
-	 */
+	/* Submit button. */
 	flv_button *btn = flv_button_new("Submit", on_submit, input1);
 	flv_button_set_size(btn, 10, 3);
-	flv_form_add(form, (flv_widget *)btn);
-	btn->base.theme.hover.border    = flv_border_double();
+
+	/* Asignamos un borde rojo al tema del botón */
+	btn->base.theme.hover.border = flv_border_double();
 	btn->base.theme.hover.border_color = flv_style_make(1, FLV_COLOR_DEFAULT, FLV_ATTR_BOLD); /* Red */
+
+	flv_form_add(form, (flv_widget *)btn);
 
 	flv_window_add_child(win, (flv_widget *)form);
 
