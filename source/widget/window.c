@@ -1,12 +1,9 @@
 #include "core/error.h"
+#include "core/utf8.h"
 #include "widget/window.h"
 
 #include <stdlib.h>
 #include <string.h>
-
-/* ------------------------------------------------------------------ */
-/*  Layout constants                                                   */
-/* ------------------------------------------------------------------ */
 
 /*
  * Minimum width to show the control buttons.
@@ -30,56 +27,12 @@
 static int window_handle_mouse(flv_widget *base, flv_mouse_event ev,
 							   int x, int y);
 
-/* ------------------------------------------------------------------ */
-/*  UTF-8 helpers                                                      */
-/* ------------------------------------------------------------------ */
-
-static unsigned utf8_next(const char **p)
-{
-	const unsigned char *s = (const unsigned char *)*p;
-	if (!*s) return 0;
-
-	unsigned cp;
-	int      extra;
-
-	if      ((*s & 0x80) == 0x00) { cp =  *s;        extra = 0; }
-	else if ((*s & 0xE0) == 0xC0) { cp =  *s & 0x1F; extra = 1; }
-	else if ((*s & 0xF0) == 0xE0) { cp =  *s & 0x0F; extra = 2; }
-	else if ((*s & 0xF8) == 0xF0) { cp =  *s & 0x07; extra = 3; }
-	else                          { *p += 1; return 0xFFFD; }
-
-	s++;
-	for (int i = 0; i < extra; i++) {
-		if ((*s & 0xC0) != 0x80) { *p += 1; return 0xFFFD; }
-		cp = (cp << 6) | (*s & 0x3F);
-		s++;
-	}
-	*p += extra + 1;
-	return cp;
-}
-
-static const char *utf8_skip_n(const char *s, int n)
-{
-	const char *p = s;
-	for (int i = 0; i < n && *p; i++)
-		utf8_next(&p);
-	return p;
-}
-
-static int utf8_count(const char *s)
-{
-	int n = 0;
-	const char *p = s;
-	while (*p) { utf8_next(&p); n++; }
-	return n;
-}
-
 static void draw_text_clipped(flv_canvas *c, int x, int y,
 							  const char *s, int max_w, flv_style st)
 {
 	const char *p = s;
 	for (int i = 0; i < max_w && *p; i++) {
-		unsigned cp = utf8_next(&p);
+		unsigned cp = flv_utf8_decode_next(&p);
 		if (cp == 0) break;
 		flv_canvas_put(c, x + i, y, cp, st);
 	}
@@ -159,7 +112,7 @@ static void draw_title(flv_window *w, flv_canvas *c, flv_rect area,
 {
 	if (!w->title || !*w->title || area.w < 1) return;
 
-	int total = utf8_count(w->title);
+	int total = flv_utf8_strlen(w->title);
 
 	if (total <= area.w) {
 		int start_x = area.x + (area.w - total) / 2;
@@ -173,7 +126,7 @@ static void draw_title(flv_window *w, flv_canvas *c, flv_rect area,
 	}
 
 	int tail_cps = area.w - 3;
-	const char *tail = utf8_skip_n(w->title, total - tail_cps);
+	const char *tail = flv_utf8_skip_n(w->title, total - tail_cps);
 	flv_canvas_text(c, area.x, area.y, "...", style);
 	flv_canvas_text(c, area.x + 3, area.y, tail, style);
 }

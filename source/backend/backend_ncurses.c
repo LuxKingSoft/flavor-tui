@@ -1,3 +1,4 @@
+#include "core/utf8.h"
 #include "core/canvas.h"
 #include "backend/backend_ncurses.h"
 
@@ -174,20 +175,8 @@ int flv_canvas_text(flv_canvas *c, int x, int y,
 	int col = 0;
 	const char *p = utf8;
 	while (*p) {
-		const unsigned char *u = (const unsigned char *)p;
-		unsigned cp; int extra;
-		if      ((*u & 0x80) == 0x00) { cp = *u;        extra = 0; }
-		else if ((*u & 0xE0) == 0xC0) { cp = *u & 0x1F; extra = 1; }
-		else if ((*u & 0xF0) == 0xE0) { cp = *u & 0x0F; extra = 2; }
-		else if ((*u & 0xF8) == 0xF0) { cp = *u & 0x07; extra = 3; }
-		else                          { p++; continue; }
-		u++;
-		for (int i = 0; i < extra; i++) {
-			cp = (cp << 6) | (*u & 0x3F);
-			u++;
-		}
-		p = (const char *)u;
-
+		unsigned cp = flv_utf8_decode_next(&p);
+		if (cp == 0) break;
 		if (x + col >= c->rect.x + c->rect.w) break;
 		canvas_put(c, x + col, y, cp, s);
 		col++;
