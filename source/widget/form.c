@@ -43,6 +43,7 @@ static void form_draw(flv_widget *base, flv_canvas *c)
 	flv_rect r = f->base.rect;
 	if (r.w <= 0 || r.h <= 0) return;
 
+	/* Calculate total content height */
 	int content_height = 0;
 	for (int i = 0; i < f->nchildren; i++) {
 		if (f->children[i]->rect.h == 0) f->children[i]->rect.h = 3;
@@ -52,18 +53,34 @@ static void form_draw(flv_widget *base, flv_canvas *c)
 	content_height += f->margin * 2;
 
 	int has_bar = (content_height > r.h);
-	int avail_w = r.w - (f->margin * 2) - (has_bar ? 1 : 0);
+	int content_w = r.w - (f->margin * 2) - (has_bar ? 1 : 0);
 
 	int y = r.y + f->margin - f->scroll_top;
 
 	for (int i = 0; i < f->nchildren; i++) {
 		flv_widget *child = f->children[i];
 
-		child->rect.x = r.x + f->margin;
-		child->rect.w = avail_w;
+		/* Determine Width */
+		int child_w = child->rect.w;
+		if (f->stretch_width) {
+			child_w = content_w;
+		}
+
+		/* Determine X Position */
+		int child_x = r.x + f->margin;
+		if (!f->stretch_width) {
+			if (f->align == FLV_ALIGN_CENTER) {
+				child_x = r.x + f->margin + (content_w - child_w) / 2;
+			} else if (f->align == FLV_ALIGN_RIGHT) {
+				child_x = r.x + f->margin + content_w - child_w;
+			}
+		}
+
+		child->rect.x = child_x;
+		child->rect.w = child_w;
 		child->rect.y = y;
 
-		/* Draw only if visible */
+		/* Draw if visible */
 		if (child->rect.y + child->rect.h > r.y + f->margin &&
 			child->rect.y < r.y + r.h - f->margin) {
 			flv_widget_draw(child, c);
@@ -99,40 +116,28 @@ static int form_handle_key(flv_widget *base, int key)
 		return 1;
 	}
 
-	/* If the form itself is scrollable, handle Up/Down/Page keys if the focused child doesn't */
-	if (!flv_widget_handle_key(f->children[f->focused_index], key)) {
-		int r_h = f->base.rect.h;
-		int content_height = 0;
-		for (int i = 0; i < f->nchildren; i++) {
-			content_height += f->children[i]->rect.h + f->spacing;
-		}
-		content_height -= f->spacing;
-		content_height += f->margin * 2;
-		int max_top = content_height - r_h;
-		if (max_top < 0) max_top = 0;
-
-		if (key == 0403) { /* Up */
-			if (f->scroll_top > 0) f->scroll_top--;
-			return 1;
-		} else if (key == 0402) { /* Down */
-			if (f->scroll_top < max_top) f->scroll_top++;
-			return 1;
-		} else if (key == 0523) { /* Page Up */
-			f->scroll_top -= r_h; if (f->scroll_top < 0) f->scroll_top = 0;
-			return 1;
-		} else if (key == 0522) { /* Page Down */
-			f->scroll_top += r_h; if (f->scroll_top > max_top) f->scroll_top = max_top;
-			return 1;
-		} else if (key == 0406) { /* Home */
-			f->scroll_top = 0;
-			return 1;
-		} else if (key == 0550) { /* End */
-			f->scroll_top = max_top;
-			return 1;
-		}
-	} else {
+	/* Forward to focused child */
+	if (flv_widget_handle_key(f->children[f->focused_index], key)) {
 		return 1;
 	}
+
+	/* Scroll if child didn't handle it */
+	int r_h = f->base.rect.h;
+	int content_height = 0;
+	for (int i = 0; i < f->nchildren; i++) {
+		content_height += f->children[i]->rect.h + f->spacing;
+	}
+	content_height -= f->spacing;
+	content_height += f->margin * 2;
+	int max_top = content_height - r_h;
+	if (max_top < 0) max_top = 0;
+
+	if (key == 0403) { if (f->scroll_top > 0) f->scroll_top--; return 1; }
+	if (key == 0402) { if (f->scroll_top < max_top) f->scroll_top++; return 1; }
+	if (key == 0523) { f->scroll_top -= r_h; if (f->scroll_top < 0) f->scroll_top = 0; return 1; }
+	if (key == 0522) { f->scroll_top += r_h; if (f->scroll_top > max_top) f->scroll_top = max_top; return 1; }
+	if (key == 0406) { f->scroll_top = 0; return 1; }
+	if (key == 0550) { f->scroll_top = max_top; return 1; }
 
 	return 0;
 }
@@ -195,6 +200,8 @@ flv_form *flv_form_new(void)
 
 	f->margin  = 1;
 	f->spacing = 1;
+	f->stretch_width = 1;               /* Default: stretch */
+	f->align         = FLV_ALIGN_LEFT;  /*Default: left */
 	f->scrollbar = flv_scrollbar_new(FLV_SCROLLBAR_VERTICAL, on_scrollbar_change, f);
 	return f;
 }
@@ -216,4 +223,11 @@ void flv_form_config(flv_form *f, int margin, int spacing)
 	if (!f) return;
 	f->margin  = margin;
 	f->spacing = spacing;
+}
+
+void flv_form_set_stretch(flv_form *f, int stretch_width, flv_align align)
+{
+	if (!f) return;
+	f->stretch_width = stretch_width;
+	f->align = align;
 }

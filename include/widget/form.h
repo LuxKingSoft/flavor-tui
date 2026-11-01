@@ -7,9 +7,9 @@
 /*
  * widget/form.h - Vertical form container with scrolling.
  *
- * A form stacks its children vertically, stretching each one to the
- * full available width. It is designed for data-entry UIs: a column
- * of labeled inputs and buttons.
+ * A form stacks its children vertically. By default, it stretches
+ * children to fill the available width. However, you can disable
+ * stretching and align children individually.
  *
  * Difference from flv_layout(VERTICAL):
  *   - A layout divides the available height evenly among children.
@@ -19,6 +19,14 @@
  *   Use a layout when children should share space equally (two
  *   panels side by side). Use a form when children have their own
  *   natural heights (input fields, buttons, labels).
+ *
+ * Configuration:
+ *   - stretch_width: If 1 (default), children's width is overridden to
+ *     fill the form's content area. If 0, children keep their original
+ *     rect.w (respecting their size).
+ *   - align: If stretch_width is 0, determines horizontal placement
+ *     (LEFT, CENTER, RIGHT).
+ *   - height: The form ALWAYS respects the child's rect.h.
  *
  * Scrolling:
  *   If the total height of the children exceeds the form's height,
@@ -32,6 +40,12 @@
  *   focus automatically.
  */
 
+typedef enum {
+	FLV_ALIGN_LEFT,
+	FLV_ALIGN_CENTER,
+	FLV_ALIGN_RIGHT
+} flv_align;
+
 typedef struct flv_form {
 	flv_widget   base;
 	flv_widget **children;
@@ -43,6 +57,10 @@ typedef struct flv_form {
 
 	int            scroll_top;
 	flv_scrollbar *scrollbar;
+
+	/* --- Layout configuration ------------------------------------ */
+	int            stretch_width; /* 1 = fill width, 0 = respect child w */
+	flv_align      align;         /* Only used if stretch_width == 0     */
 } flv_form;
 
 /*
@@ -60,5 +78,12 @@ void flv_form_add(flv_form *f, flv_widget *child);
  * flv_form_config - Set margin and spacing, in cells.
  */
 void flv_form_config(flv_form *f, int margin, int spacing);
+
+/*
+ * flv_form_set_stretch - Configure stretching and alignment behavior.
+ *
+ * If stretch_width is 1, the align parameter is ignored.
+ */
+void flv_form_set_stretch(flv_form *f, int stretch_width, flv_align align);
 
 #endif /* FLAVOR_FORM_H */
