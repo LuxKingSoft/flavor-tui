@@ -1,9 +1,10 @@
 /*
- * form.c - Example: Data entry form with scrolling, colors, and borders.
+ * form.c - Example: Two themable forms with scrolling.
  */
 
 #include "widget/border.h"
 #include "widget/window.h"
+#include "widget/layout.h"
 #include "widget/form.h"
 #include "widget/inputarea.h"
 #include "widget/button.h"
@@ -16,6 +17,20 @@
 static void on_submit(void *user) {
 	flv_inputarea *ia = (flv_inputarea *)user;
 	flv_inputarea_set_text(ia, "");
+}
+
+static void apply_form_theme(flv_form *f, int normal_color, int hover_color, int focus_color) {
+	f->base.theme.normal.border  = flv_border_single();
+	f->base.theme.normal.border_color = flv_style_make(normal_color, FLV_COLOR_DEFAULT, 0);
+	f->base.theme.normal.bg      = flv_style_make(FLV_COLOR_DEFAULT, FLV_COLOR_DEFAULT, 0);
+
+	f->base.theme.hover.border   = flv_border_single();
+	f->base.theme.hover.border_color  = flv_style_make(hover_color, FLV_COLOR_DEFAULT, FLV_ATTR_BOLD);
+	f->base.theme.hover.bg       = flv_style_make(FLV_COLOR_DEFAULT, 8, 0); /* dark grey bg */
+
+	f->base.theme.focused.border = flv_border_double();
+	f->base.theme.focused.border_color = flv_style_make(focus_color, FLV_COLOR_DEFAULT, FLV_ATTR_BOLD);
+	f->base.theme.focused.bg     = flv_style_make(FLV_COLOR_DEFAULT, 4, 0); /* blue bg */
 }
 
 int main(void) {
@@ -33,78 +48,73 @@ int main(void) {
 	flv_canvas *canvas = flv_backend_canvas_from_window(stdscr, flv_rect_make(0, 0, COLS, LINES));
 
 	flv_window *win = flv_window_new();
-	win->base.rect = flv_rect_make(2, 2, COLS - 4, LINES - 4);
-	flv_window_set_border(win, flv_border_double(), flv_style_default(), "Scrolling Form");
+	win->base.rect = flv_rect_make(1, 1, COLS - 2, LINES - 2);
+	flv_window_set_border(win, flv_border_double(), flv_style_default(), "Form Theming Example");
 	win->focused_index = 0;
 
-	flv_form *form = flv_form_new();
-	flv_form_config(form, 1, 1);
+	flv_layout *layout = flv_layout_new(FLV_LAYOUT_HORIZONTAL);
+	flv_layout_config(layout, 1, 2);
+	flv_window_add_child(win, (flv_widget *)layout);
 
-	/* 1. Simple input without border. */
-	flv_inputarea *input1 = flv_inputarea_new(30);
-	flv_inputarea_set_text(input1, "No border (hover/focus)");
-	input1->base.rect.h = 1;
-	flv_form_add(form, (flv_widget *)input1);
+	/* ---- LEFT FORM: Stretched ---- */
+	flv_form *form_left = flv_form_new();
+	flv_form_config(form_left, 1, 1);
+	flv_form_set_stretch(form_left, 1, FLV_ALIGN_LEFT);
+	apply_form_theme(form_left, 2, 3, 6); /* normal green, hover yellow, focus cyan */
 
-	/* Rounded border, cyan inactive, green on hover, yellow on focus. */
-	flv_inputarea *input2 = flv_inputarea_new(30);
-	flv_inputarea_set_text(input2, "Rounded border");
-	input2->base.rect.h = 3;
-
-	input2->base.theme.normal.border   = flv_border_rounded();
-	input2->base.theme.normal.border_color = flv_style_make(6, FLV_COLOR_DEFAULT, 0); /* Cyan */
-	input2->base.theme.normal.bg       = flv_style_make(FLV_COLOR_DEFAULT, FLV_COLOR_DEFAULT, 0);
-
-	input2->base.theme.hover.border    = flv_border_rounded();
-	input2->base.theme.hover.border_color = flv_style_make(2, FLV_COLOR_DEFAULT, FLV_ATTR_BOLD); /* Green */
-	input2->base.theme.hover.bg        = flv_style_make(FLV_COLOR_DEFAULT, 8, 0); /* Dark grey bg */
-
-	input2->base.theme.focused.border  = flv_border_rounded();
-	input2->base.theme.focused.border_color = flv_style_make(3, FLV_COLOR_DEFAULT, FLV_ATTR_BOLD); /* Yellow */
-	input2->base.theme.focused.bg      = flv_style_make(15, 4, FLV_ATTR_BOLD); /* White on blue */
-
-	flv_form_add(form, (flv_widget *)input2);
-
-	/* Double border, red on hover, magenta on focus. */
-	flv_inputarea *input3 = flv_inputarea_new(10);
-	flv_inputarea_set_text(input3, "Double border");
-	input3->base.rect.h = 3;
-
-	input3->base.theme.normal.border   = flv_border_double();
-	input3->base.theme.normal.border_color = flv_style_make(7, FLV_COLOR_DEFAULT, 0); /* White */
-	input3->base.theme.normal.bg       = flv_style_make(FLV_COLOR_DEFAULT, FLV_COLOR_DEFAULT, 0);
-
-	input3->base.theme.hover.border    = flv_border_double();
-	input3->base.theme.hover.border_color = flv_style_make(1, FLV_COLOR_DEFAULT, FLV_ATTR_BOLD); /* Red */
-	input3->base.theme.hover.bg        = flv_style_make(FLV_COLOR_DEFAULT, FLV_COLOR_DEFAULT, 0);
-
-	input3->base.theme.focused.border  = flv_border_double();
-	input3->base.theme.focused.border_color = flv_style_make(5, FLV_COLOR_DEFAULT, FLV_ATTR_BOLD); /* Magenta */
-	input3->base.theme.focused.bg      = flv_style_make(FLV_COLOR_DEFAULT, FLV_COLOR_DEFAULT, 0);
-
-	flv_form_add(form, (flv_widget *)input3);
-
-	/* Filler inputs. */
-	for (int i = 4; i <= 15; i++) {
+	for (int i = 0; i < 8; i++) {
 		char label[64];
-		snprintf(label, sizeof(label), "Filler input %d", i);
+		snprintf(label, sizeof(label), "Left input %d", i);
 		flv_inputarea *ia = flv_inputarea_new(10);
 		flv_inputarea_set_text(ia, label);
 		ia->base.rect.h = 1;
-		flv_form_add(form, (flv_widget *)ia);
+		flv_form_add(form_left, (flv_widget *)ia);
 	}
 
-	/* Submit button. */
-	flv_button *btn = flv_button_new("Submit", on_submit, input1);
-	flv_button_set_size(btn, 10, 3);
+	flv_button *btn_save = flv_button_new("Save", on_submit, NULL);
+	flv_button_set_size(btn_save, 10, 3);
+	flv_form_add(form_left, (flv_widget *)btn_save);
 
-	/* Asignamos un borde rojo al tema del botón */
-	btn->base.theme.hover.border = flv_border_double();
-	btn->base.theme.hover.border_color = flv_style_make(1, FLV_COLOR_DEFAULT, FLV_ATTR_BOLD); /* Red */
+	flv_button *btn_clear = flv_button_new("Clear", on_submit, NULL);
+	flv_button_set_size(btn_clear, 10, 3);
+	flv_form_add(form_left, (flv_widget *)btn_clear);
 
-	flv_form_add(form, (flv_widget *)btn);
+	flv_button *btn_reset = flv_button_new("Reset", on_submit, NULL);
+	flv_button_set_size(btn_reset, 10, 3);
+	flv_form_add(form_left, (flv_widget *)btn_reset);
 
-	flv_window_add_child(win, (flv_widget *)form);
+	flv_layout_add(layout, (flv_widget *)form_left);
+
+	/* ---- RIGHT FORM: Fixed Width & Centered ---- */
+	flv_form *form_right = flv_form_new();
+	flv_form_config(form_right, 1, 1);
+	flv_form_set_stretch(form_right, 0, FLV_ALIGN_CENTER);
+	apply_form_theme(form_right, 5, 3, 1); /* normal magenta, hover yellow, focus red */
+
+	for (int i = 0; i < 6; i++) {
+		char label[64];
+		snprintf(label, sizeof(label), "Right input %d", i);
+		flv_inputarea *ia = flv_inputarea_new(20 - (i * 2));
+		flv_inputarea_set_text(ia, label);
+		ia->base.rect.h = 1;
+		flv_form_add(form_right, (flv_widget *)ia);
+	}
+
+	flv_button *btn_ok = flv_button_new("OK", on_submit, NULL);
+	flv_button_set_size(btn_ok, 10, 3);
+	flv_form_add(form_right, (flv_widget *)btn_ok);
+
+	flv_button *btn_cancel = flv_button_new("Cancel", on_submit, NULL);
+	flv_button_set_size(btn_cancel, 10, 3);
+	flv_form_add(form_right, (flv_widget *)btn_cancel);
+
+	flv_layout_add(layout, (flv_widget *)form_right);
+
+	/* Initial focus setup */
+	layout->focused_index = 0;
+	form_left->focused_index = 0;
+	form_left->base.focused = 1;
+	form_left->children[0]->focused = 1;
 
 	int running = 1;
 	while (running) {
