@@ -1,4 +1,5 @@
 #include "widget/button.h"
+#include "core/utf8.h"       /* For flv_utf8_strlen */
 #include <stdlib.h>
 #include <string.h>
 
@@ -8,35 +9,27 @@ static void button_draw(flv_widget *base, flv_canvas *c)
 	flv_rect r = b->base.rect;
 	flv_widget_state *state = flv_widget_get_state(base);
 
-	/* Pressed is button-specific, overrides normal theme */
+	/* Pressed state overrides the theme's background */
 	flv_style s = state->bg;
-	//flv_border_style bs = state->border;
-	//flv_style bcs = state->border_color;
-	if (b->is_pressing)      s = b->style_pressed;
+	if (b->is_pressing) s = b->style_pressed;
 
-	/* Fill the background with the chosen style. */
+	/* Fill the background */
 	flv_canvas_fill(c, r, ' ', s);
 
-	/* Draw the border, if enabled. */
-	if (b->border.enabled && r.w > 2 && r.h > 2) {
-		flv_canvas_put(c, r.x,           r.y,           b->border.tl, b->border_style);
-		flv_canvas_put(c, r.x + r.w - 1, r.y,           b->border.tr, b->border_style);
-		flv_canvas_put(c, r.x,           r.y + r.h - 1, b->border.bl, b->border_style);
-		flv_canvas_put(c, r.x + r.w - 1, r.y + r.h - 1, b->border.br, b->border_style);
-		flv_canvas_hline(c, r.x + 1, r.y,           r.w - 2, b->border.h, b->border_style);
-		flv_canvas_hline(c, r.x + 1, r.y + r.h - 1, r.w - 2, b->border.h, b->border_style);
-		flv_canvas_vline(c, r.x,           r.y + 1, r.h - 2, b->border.v, b->border_style);
-		flv_canvas_vline(c, r.x + r.w - 1, r.y + 1, r.h - 2, b->border.v, b->border_style);
+	/* Draw the border using the current theme state */
+	if (state->border.enabled && r.w > 2 && r.h > 2) {
+		flv_canvas_put(c, r.x,           r.y,           state->border.tl, state->border_color);
+		flv_canvas_put(c, r.x + r.w - 1, r.y,           state->border.tr, state->border_color);
+		flv_canvas_put(c, r.x,           r.y + r.h - 1, state->border.bl, state->border_color);
+		flv_canvas_put(c, r.x + r.w - 1, r.y + r.h - 1, state->border.br, state->border_color);
+		flv_canvas_hline(c, r.x + 1, r.y,           r.w - 2, state->border.h, state->border_color);
+		flv_canvas_hline(c, r.x + 1, r.y + r.h - 1, r.w - 2, state->border.h, state->border_color);
+		flv_canvas_vline(c, r.x,           r.y + 1, r.h - 2, state->border.v, state->border_color);
+		flv_canvas_vline(c, r.x + r.w - 1, r.y + 1, r.h - 2, state->border.v, state->border_color);
 	}
 
-	/*
-	 * Center the label.
-	 *
-	 * If the label is wider than the button, the canvas clipping will
-	 * cut it off. A future improvement could be to elide with "..."
-	 * the way the window title does.
-	 */
-	int len = (int)strlen(b->label);
+	/* Center the label (using utf8 length for multibyte characters) */
+	int len = flv_utf8_strlen(b->label);
 	int tx  = r.x + (r.w - len) / 2;
 	int ty  = r.y + (r.h / 2);
 	flv_canvas_text(c, tx, ty, b->label, s);
@@ -55,39 +48,22 @@ static int button_handle_key(flv_widget *base, int key)
 	return 0;
 }
 
-static int button_handle_mouse(flv_widget *base, flv_mouse_event ev,
-							   int x, int y)
+static int button_handle_mouse(flv_widget *base, flv_mouse_event ev, int x, int y)
 {
 	flv_button *b = (flv_button *)base;
 	int inside = flv_rect_contains(b->base.rect, x, y);
 
-	/*
-	 * Hover logic:
-	 *   We update `focused` on MOVE so the button looks highlighted
-	 *   when the mouse is over it. This is a common UI pattern.
-	 */
 	if (ev == FLV_MOUSE_EVENT_MOVE) {
 		int old = base->hovered;
 		base->hovered = inside;
 		return old != inside;
 	}
 
-	/*
-	 * Press logic:
-	 *   If the user presses inside, we set the pressed state. The
-	 *   actual click (on_click callback) is NOT fired yet.
-	 */
 	if (ev == FLV_MOUSE_EVENT_PRESS && inside) {
 		b->is_pressing = 1;
 		return 1;
 	}
 
-	/*
-	 * Release logic:
-	 *   The click only fires if the release happens inside the
-	 *   button. If the user drags off the button before releasing,
-	 *   it cancels the click. This matches native desktop behavior.
-	 */
 	if (ev == FLV_MOUSE_EVENT_RELEASE) {
 		if (b->is_pressing && inside && b->on_click)
 			b->on_click(b->on_click_user);
@@ -105,8 +81,7 @@ static void button_destroy(flv_widget *base)
 	free(b);
 }
 
-flv_button *flv_button_new(const char *label, flv_button_cb cb,
-						   void *user)
+flv_button *flv_button_new(const char *label, flv_button_cb cb, void *user)
 {
 	flv_button *b = calloc(1, sizeof(*b));
 	if (!b) return NULL;
@@ -121,14 +96,17 @@ flv_button *flv_button_new(const char *label, flv_button_cb cb,
 	b->on_click_user = user;
 
 	/* Default theme */
-	b->base.theme.normal.border = flv_border_single();
-	b->base.theme.normal.bg     = flv_style_make(FLV_COLOR_DEFAULT, FLV_COLOR_DEFAULT, 0);
+	b->base.theme.normal.border  = flv_border_single();
+	b->base.theme.normal.bg      = flv_style_make(FLV_COLOR_DEFAULT, FLV_COLOR_DEFAULT, 0);
+	b->base.theme.normal.border_color = flv_style_default();
 
-	b->base.theme.hover.border  = flv_border_single();
-	b->base.theme.hover.bg      = flv_style_make(FLV_COLOR_DEFAULT, FLV_COLOR_DEFAULT, FLV_ATTR_BOLD);
+	b->base.theme.hover.border   = flv_border_single();
+	b->base.theme.hover.bg       = flv_style_make(FLV_COLOR_DEFAULT, FLV_COLOR_DEFAULT, FLV_ATTR_BOLD);
+	b->base.theme.hover.border_color = flv_style_default();
 
 	b->base.theme.focused.border = flv_border_double();
 	b->base.theme.focused.bg     = flv_style_make(FLV_COLOR_DEFAULT, FLV_COLOR_DEFAULT, FLV_ATTR_BOLD);
+	b->base.theme.focused.border_color = flv_style_default();
 
 	b->style_pressed = flv_style_make(0, 7, FLV_ATTR_BOLD);
 
