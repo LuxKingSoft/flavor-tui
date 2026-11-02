@@ -38,11 +38,11 @@ static void button_draw(flv_widget *base, flv_canvas *c)
 static int button_handle_key(flv_widget *base, int key)
 {
 	flv_button *b = (flv_button *)base;
-	if (!b->base.focused) return 0;
+	if (!b->base.enabled || !b->base.focused) return 0;
 
 	/* Enter, Space, or Carriage Return trigger the click. */
 	if (key == '\n' || key == '\r' || key == ' ') {
-		if (b->on_click) b->on_click(b->on_click_user);
+		flv_widget_emit_click(base);
 		return 1;
 	}
 	return 0;
@@ -65,8 +65,11 @@ static int button_handle_mouse(flv_widget *base, flv_mouse_event ev, int x, int 
 	}
 
 	if (ev == FLV_MOUSE_EVENT_RELEASE) {
-		if (b->is_pressing && inside && b->on_click)
-			b->on_click(b->on_click_user);
+		/*
+		 * Only clear the pressed visual. The click callback fires
+		 * later, on FLV_MOUSE_EVENT_CLICK, from the dispatcher
+		 * through base.on_click. Doing it here would double-fire.
+		 */
 		b->is_pressing = 0;
 		return 1;
 	}
@@ -81,7 +84,9 @@ static void button_destroy(flv_widget *base)
 	free(b);
 }
 
-flv_button *flv_button_new(const char *label, flv_button_cb cb, void *user)
+flv_button *flv_button_new(const char *label,
+						   flv_widget_event_fn on_click,
+						   void *user)
 {
 	flv_button *b = calloc(1, sizeof(*b));
 	if (!b) return NULL;
@@ -91,9 +96,14 @@ flv_button *flv_button_new(const char *label, flv_button_cb cb, void *user)
 	b->base.vt.handle_mouse = button_handle_mouse;
 	b->base.vt.destroy      = button_destroy;
 
-	b->label         = strdup(label);
-	b->on_click      = cb;
-	b->on_click_user = user;
+	/* Widgets are enabled by default; calloc leaves this at 0. */
+	b->base.enabled = 1;
+
+	b->label = strdup(label);
+
+	/* Generic widget event, shared by every widget. */
+	b->base.on_click      = on_click;
+	b->base.on_click_user = user;
 
 	/* Default theme */
 	b->base.theme.normal.border  = flv_border_single();
@@ -107,6 +117,9 @@ flv_button *flv_button_new(const char *label, flv_button_cb cb, void *user)
 	b->base.theme.focused.border = flv_border_double();
 	b->base.theme.focused.bg     = flv_style_make(FLV_COLOR_DEFAULT, FLV_COLOR_DEFAULT, FLV_ATTR_BOLD);
 	b->base.theme.focused.border_color = flv_style_default();
+
+	/* Default disabled state: normal style + DIM attribute. */
+	flv_widget_init_disabled_from_normal(&b->base);
 
 	b->style_pressed = flv_style_make(0, 7, FLV_ATTR_BOLD);
 
