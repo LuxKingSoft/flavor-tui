@@ -217,6 +217,11 @@ flv_canvas *flv_backend_canvas_from_window(WINDOW *win, flv_rect r)
 	return c;
 }
 
+void flv_canvas_set_rect(flv_canvas *c, flv_rect r)
+{
+	if (c) c->rect = r;
+}
+
 void flv_backend_canvas_free(flv_canvas *c) { free(c); }
 
 void flv_backend_enable_mouse(void)

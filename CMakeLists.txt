@@ -12,8 +12,10 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 set(FLV_INCLUDE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/include)
 set(FLV_SOURCES
     source/core/error.c
+    source/core/utf8.c
     source/widget/border.c
     source/backend/backend_ncurses.c
+    source/widget/widget.c
     source/widget/window.c
     source/widget/list.c
     source/widget/layout.c

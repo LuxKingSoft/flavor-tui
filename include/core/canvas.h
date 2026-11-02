@@ -82,4 +82,13 @@ void flv_canvas_hline(flv_canvas *c, int x, int y, int len,
 void flv_canvas_vline(flv_canvas *c, int x, int y, int len,
 					  unsigned codepoint, flv_style s);
 
+/*
+ * flv_canvas_set_rect - Temporarily change the canvas clip rect.
+ *
+ * Useful for clipping children to a scroll viewport or a layout slot.
+ * The caller must save the previous rect with flv_canvas_rect() and
+ * restore it with flv_canvas_set_rect() after drawing.
+ */
+void flv_canvas_set_rect(flv_canvas *c, flv_rect r);
+
 #endif /* FLAVOR_CANVAS_H */
