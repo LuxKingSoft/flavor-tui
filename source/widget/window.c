@@ -53,6 +53,19 @@ static char *local_strdup(const char *s)
 /* ------------------------------------------------------------------ */
 
 /*
+ * win_style - Apply DIM when the window itself is disabled.
+ *
+ * Used by the window's own drawing paths (background, border, title
+ * bar, margins). Text and button styles go through resolve_style(),
+ * which also applies DIM.
+ */
+static flv_style win_style(const flv_window *w, flv_style s)
+{
+	if (!w->base.enabled) s.attrs |= FLV_ATTR_DIM;
+	return s;
+}
+
+/*
  * resolve_style - Fill in DEFAULT fg/bg from the surrounding strip.
  *
  * Inheritance rules:
@@ -61,7 +74,8 @@ static char *local_strdup(const char *s)
  *
  * This is the single point where inheritance happens. Every draw
  * path funnels through it, so the rules stay consistent: explicit
- * colors always win; DEFAULT inherits.
+ * colors always win; DEFAULT inherits. The disabled state is applied
+ * here too, so every text element dims uniformly.
  */
 static flv_style resolve_style(const flv_window *w, flv_style s)
 {
@@ -72,6 +86,7 @@ static flv_style resolve_style(const flv_window *w, flv_style s)
 		if (s.fg == FLV_COLOR_DEFAULT) s.fg = w->border_style.fg;
 		if (s.bg == FLV_COLOR_DEFAULT) s.bg = w->border_style.bg;
 	}
+	if (!w->base.enabled) s.attrs |= FLV_ATTR_DIM;
 	return s;
 }
 
@@ -190,21 +205,23 @@ static void draw_top_row(flv_window *w, flv_canvas *c)
 		 * drawn on this row; the vertical sides start at row 1 (in
 		 * draw_bottom_and_sides), so there is no discontinuity.
 		 */
-		flv_canvas_hline(c, r.x, r.y, r.w, ' ', w->title_bar_style);
+		flv_style bar_st = win_style(w, w->title_bar_style);
+		flv_canvas_hline(c, r.x, r.y, r.w, ' ', bar_st);
 	} else {
 		/* Classic layout: corners and a horizontal line. */
-		flv_canvas_put(c, r.x,           r.y, b.tl, w->border_style);
-		flv_canvas_put(c, r.x + r.w - 1, r.y, b.tr, w->border_style);
+		flv_style border_st = win_style(w, w->border_style);
+		flv_canvas_put(c, r.x,           r.y, b.tl, border_st);
+		flv_canvas_put(c, r.x + r.w - 1, r.y, b.tr, border_st);
 		if (r.w > 2)
-			flv_canvas_hline(c, r.x + 1, r.y, r.w - 2, b.h,
-							 w->border_style);
+			flv_canvas_hline(c, r.x + 1, r.y, r.w - 2, b.h, border_st);
 	}
 
 	int has_btn = (r.w >= FLV_WINDOW_MIN_BUTTON_W);
 
 	/* Margins match the surrounding strip so gaps are invisible. */
-	flv_style margin_st = w->hide_top_line ? w->title_bar_style
-	: w->border_style;
+	flv_style margin_st = win_style(w, w->hide_top_line
+	? w->title_bar_style
+	: w->border_style);
 
 	if (has_btn) {
 		int hover_max   = (w->hovered_button == FLV_WINDOW_BTN_MAXIMIZE);
@@ -260,19 +277,17 @@ static void draw_bottom_and_sides(flv_window *w, flv_canvas *c)
 {
 	flv_rect r = w->base.rect;
 	flv_border_style b = w->border;
+	flv_style border_st = win_style(w, w->border_style);
 
 	if (r.h < 2) return;
 
-	flv_canvas_put(c, r.x,           r.y + r.h - 1, b.bl, w->border_style);
-	flv_canvas_hline(c, r.x + 1,     r.y + r.h - 1, r.w - 2, b.h,
-					 w->border_style);
-	flv_canvas_put(c, r.x + r.w - 1, r.y + r.h - 1, b.br, w->border_style);
+	flv_canvas_put(c, r.x,           r.y + r.h - 1, b.bl, border_st);
+	flv_canvas_hline(c, r.x + 1,     r.y + r.h - 1, r.w - 2, b.h, border_st);
+	flv_canvas_put(c, r.x + r.w - 1, r.y + r.h - 1, b.br, border_st);
 
 	if (r.h > 2) {
-		flv_canvas_vline(c, r.x,           r.y + 1, r.h - 2, b.v,
-						 w->border_style);
-		flv_canvas_vline(c, r.x + r.w - 1, r.y + 1, r.h - 2, b.v,
-						 w->border_style);
+		flv_canvas_vline(c, r.x,           r.y + 1, r.h - 2, b.v, border_st);
+		flv_canvas_vline(c, r.x + r.w - 1, r.y + 1, r.h - 2, b.v, border_st);
 	}
 }
 
@@ -285,29 +300,30 @@ static void window_draw(flv_widget *base, flv_canvas *c)
 	flv_window *w = (flv_window *)base;
 	if (w->closed) return;
 
-	flv_canvas_fill(c, w->base.rect, ' ', w->background_style);
+	flv_style bg = win_style(w, w->background_style);
+	flv_canvas_fill(c, w->base.rect, ' ', bg);
 
 	if (w->border.enabled && w->base.rect.w >= 2) {
 		draw_top_row(w, c);
 		draw_bottom_and_sides(w, c);
 	}
 
-	/*
-	 * Give every child the full content rect. Widgets that manage
-	 * their own layout (layout, form) will subdivide it further; a
-	 * bare child simply fills the whole interior.
-	 */
 	flv_rect content = flv_window_content_rect(w);
+	flv_rect old_rect = flv_canvas_rect(c);
+	flv_rect clip_rect = flv_rect_intersect(old_rect, content);
+
+	flv_canvas_set_rect(c, clip_rect);
 	for (int i = 0; i < w->nchildren; i++) {
 		w->children[i]->rect = content;
 		flv_widget_draw(w->children[i], c);
 	}
+	flv_canvas_set_rect(c, old_rect);
 }
 
 static int window_handle_key(flv_widget *base, int key)
 {
 	flv_window *w = (flv_window *)base;
-	if (w->closed) return 0;
+	if (!base->enabled || w->closed) return 0;
 
 	/* Give the focused child first crack at the key. */
 	if (w->focused_index >= 0 && w->focused_index < w->nchildren) {
@@ -322,9 +338,11 @@ static int window_handle_key(flv_widget *base, int key)
 	 */
 	if (key == '\t') {
 		if (w->nchildren > 1) {
-			w->children[w->focused_index]->focused = 0;
+			if (w->focused_index >= 0 && w->focused_index < w->nchildren)
+				flv_widget_set_focused(w->children[w->focused_index], 0);
+
 			w->focused_index = (w->focused_index + 1) % w->nchildren;
-			w->children[w->focused_index]->focused = 1;
+			flv_widget_set_focused(w->children[w->focused_index], 1);
 			return 1;
 		}
 	}
@@ -353,11 +371,14 @@ flv_window *flv_window_new(void)
 	w->base.vt.handle_mouse = window_handle_mouse;
 	w->base.vt.destroy      = window_destroy;
 
+	/* Widgets are enabled by default; calloc leaves this at 0. */
+	w->base.enabled = 1;
+
 	w->border           = flv_border_single();
 	w->border_style     = flv_style_default();
 	w->title_style      = flv_style_make(FLV_COLOR_DEFAULT,
 										 FLV_COLOR_DEFAULT,
-										 FLV_ATTR_BOLD);
+									  FLV_ATTR_BOLD);
 	w->title_bar_style  = flv_style_default();
 	w->background_style = flv_style_default();
 
@@ -377,6 +398,9 @@ flv_window *flv_window_new(void)
 	w->btn_maximize_style.hover  = btn_h;
 	w->btn_close_style.normal    = btn_n;
 	w->btn_close_style.hover     = btn_h;
+
+	/* Default disabled theme: normal theme + DIM. */
+	flv_widget_init_disabled_from_normal(&w->base);
 
 	w->focused_index  = -1;
 	w->hovered_button = -1;
@@ -443,6 +467,13 @@ flv_error flv_window_add_child(flv_window *w, flv_widget *child)
 		w->children = tmp;
 		w->cap      = new_cap;
 	}
+
+	/* The first child receives focus automatically. */
+	if (w->nchildren == 0) {
+		flv_widget_set_focused(child, 1);
+		w->focused_index = 0;
+	}
+
 	w->children[w->nchildren++] = child;
 	return FLV_OK;
 }
@@ -516,7 +547,7 @@ static int window_handle_mouse(flv_widget *base, flv_mouse_event ev,
 							   int x, int y)
 {
 	flv_window *w = (flv_window *)base;
-	if (w->closed) return 0;
+	if (!base->enabled || w->closed) return 0;
 
 	int hit = button_at(w, x, y);
 
@@ -548,9 +579,10 @@ static int window_handle_mouse(flv_widget *base, flv_mouse_event ev,
 				if (w->focused_index != i) {
 					if (w->focused_index >= 0 &&
 						w->focused_index < w->nchildren)
-						w->children[w->focused_index]->focused = 0;
+						flv_widget_set_focused(w->children[w->focused_index], 0);
+
 					w->focused_index = i;
-					w->children[i]->focused = 1;
+					flv_widget_set_focused(w->children[i], 1);
 				}
 				break;
 			}
