@@ -85,6 +85,22 @@ static void scrollbar_draw(flv_widget *base, flv_canvas *c)
 	get_thumb_rect(sb, &thumb_r, &track_start, &track_len);
 
 	/*
+	 * Local style copies so we can dim every part when disabled
+	 * without mutating the user's configured styles.
+	 */
+	flv_style track_st = sb->track_style;
+	flv_style thumb_st = sb->thumb_style;
+	flv_style btn_st   = sb->btn_style;
+	flv_style btn_h_st = sb->btn_hover_style;
+
+	if (!sb->base.enabled) {
+		track_st.attrs |= FLV_ATTR_DIM;
+		thumb_st.attrs |= FLV_ATTR_DIM;
+		btn_st.attrs   |= FLV_ATTR_DIM;
+		btn_h_st.attrs |= FLV_ATTR_DIM;
+	}
+
+	/*
 	 * The scrollbar has three parts:
 	 *
 	 *   [▲] <- up arrow   (row 0)
@@ -93,26 +109,22 @@ static void scrollbar_draw(flv_widget *base, flv_canvas *c)
 	 */
 	if (sb->orientation == FLV_SCROLLBAR_VERTICAL) {
 		flv_canvas_put(c, r.x, r.y, CHAR_UP,
-					   sb->hover_part == 1 ? sb->btn_hover_style
-					   : sb->btn_style);
+					   sb->hover_part == 1 ? btn_h_st : btn_st);
 		flv_canvas_put(c, r.x, r.y + r.h - 1, CHAR_DOWN,
-					   sb->hover_part == 2 ? sb->btn_hover_style
-					   : sb->btn_style);
+					   sb->hover_part == 2 ? btn_h_st : btn_st);
 		flv_canvas_vline(c, r.x, track_start, track_len,
-						 CHAR_TRACK_V, sb->track_style);
+						 CHAR_TRACK_V, track_st);
 		flv_canvas_vline(c, thumb_r.x, thumb_r.y, thumb_r.h,
-						 CHAR_THUMB_V, sb->thumb_style);
+						 CHAR_THUMB_V, thumb_st);
 	} else {
 		flv_canvas_put(c, r.x, r.y, CHAR_LEFT,
-					   sb->hover_part == 1 ? sb->btn_hover_style
-					   : sb->btn_style);
+					   sb->hover_part == 1 ? btn_h_st : btn_st);
 		flv_canvas_put(c, r.x + r.w - 1, r.y, CHAR_RIGHT,
-					   sb->hover_part == 2 ? sb->btn_hover_style
-					   : sb->btn_style);
+					   sb->hover_part == 2 ? btn_h_st : btn_st);
 		flv_canvas_hline(c, track_start, r.y, track_len,
-						 CHAR_TRACK_H, sb->track_style);
+						 CHAR_TRACK_H, track_st);
 		flv_canvas_hline(c, thumb_r.x, thumb_r.y, thumb_r.w,
-						 CHAR_THUMB_H, sb->thumb_style);
+						 CHAR_THUMB_H, thumb_st);
 	}
 }
 
@@ -120,6 +132,10 @@ static int scrollbar_handle_mouse(flv_widget *base, flv_mouse_event ev,
 								  int x, int y)
 {
 	flv_scrollbar *sb = (flv_scrollbar *)base;
+	if (!sb->base.enabled) {
+		sb->is_dragging = 0;
+		return 0;
+	}
 
 	/*
 	 * Accept events outside our rect while dragging: the whole point
@@ -197,6 +213,16 @@ static int scrollbar_handle_mouse(flv_widget *base, flv_mouse_event ev,
 
 	if (ev == FLV_MOUSE_EVENT_CLICK) {
 		/*
+		 * Safety net: if we were in a drag state and the release event
+		 * never arrived as a separate event (some terminals coalesce
+		 * PRESS+RELEASE into a single CLICKED event), the CLICK marks
+		 * the end of the interaction. Clear the drag state so future
+		 * MOVE events outside this scrollbar do not continue to scroll.
+		 */
+		if (sb->is_dragging) {
+			sb->is_dragging = 0;
+		}
+		/*
 		 * Page step math:
 		 *   delta = visible - 1, so the user sees one row of overlap
 		 *   between pages. This is the same behavior as in most
@@ -255,8 +281,11 @@ flv_scrollbar *flv_scrollbar_new(flv_scrollbar_orientation dir,
 	sb->base.vt.handle_mouse = scrollbar_handle_mouse;
 	sb->base.vt.destroy      = scrollbar_destroy;
 
-	sb->orientation   = dir;
-	sb->on_scroll     = cb;
+	/* Widgets are enabled by default; calloc leaves this at 0. */
+	sb->base.enabled = 1;
+
+	sb->orientation    = dir;
+	sb->on_scroll      = cb;
 	sb->on_scroll_user = user;
 
 	sb->track_style = flv_style_make(FLV_COLOR_DEFAULT,
@@ -269,6 +298,10 @@ flv_scrollbar *flv_scrollbar_new(flv_scrollbar_orientation dir,
 	sb->btn_hover_style = flv_style_make(FLV_COLOR_DEFAULT,
 										 FLV_COLOR_DEFAULT,
 									  FLV_ATTR_REVERSE);
+
+	/* Default disabled state: normal style + DIM attribute. */
+	flv_widget_init_disabled_from_normal(&sb->base);
+
 	return sb;
 }
 

@@ -4,27 +4,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Minimal UTF-8 decoder. Returns the codepoint at *p and advances *p. */
-/*static unsigned utf8_next_local(const char **p)
-{
-	const unsigned char *s = (const unsigned char *)*p;
-	if (!*s) return 0;
-	unsigned cp; int extra;
-	if      ((*s & 0x80) == 0x00) { cp = *s;        extra = 0; }
-	else if ((*s & 0xE0) == 0xC0) { cp = *s & 0x1F; extra = 1; }
-	else if ((*s & 0xF0) == 0xE0) { cp = *s & 0x0F; extra = 2; }
-	else if ((*s & 0xF8) == 0xF0) { cp = *s & 0x07; extra = 3; }
-	else                          { *p += 1; return 0xFFFD; }
-	s++;
-	for (int i = 0; i < extra; i++) {
-		if ((*s & 0xC0) != 0x80) { *p += 1; return 0xFFFD; }
-		cp = (cp << 6) | (*s & 0x3F);
-		s++;
-	}
-	*p += extra + 1;
-	return cp;
-}*/
-
 /*
  * visible_rows - Number of item rows that fit in the list.
  *
@@ -123,6 +102,9 @@ static void list_draw(flv_widget *base, flv_canvas *c)
 		if (idx == l->selected) s = l->selected_style;
 		if (idx == l->cursor)   s = l->cursor_style;
 
+		/* Disabled list: dim every item style. */
+		if (!l->base.enabled) s.attrs |= FLV_ATTR_DIM;
+
 		flv_canvas_fill(c, flv_rect_make(r.x, r.y + 1 + i, text_w, 1), ' ', s);
 
 		const char *p = l->items[idx];
@@ -151,8 +133,8 @@ static int list_handle_key(flv_widget *base, int key)
 {
 	flv_list *l = (flv_list *)base;
 
-	/* Ignore keys unless focused. Focus is managed by the container. */
-	if (!l->base.focused || l->count == 0) return 0;
+	/* Ignore keys unless enabled and focused. Focus is managed by the container. */
+	if (!l->base.enabled || !l->base.focused || l->count == 0) return 0;
 
 	int rows = visible_rows(l);
 	if (rows <= 0) rows = 1;
@@ -190,6 +172,7 @@ static int list_handle_mouse(flv_widget *base, flv_mouse_event ev,
 							 int x, int y)
 {
 	flv_list *l = (flv_list *)base;
+	if (!l->base.enabled) return 0;
 
 	/*
 	 * Scrollbar priority:
@@ -224,7 +207,7 @@ static int list_handle_mouse(flv_widget *base, flv_mouse_event ev,
 	if (ev == FLV_MOUSE_EVENT_CLICK) {
 		if (is_scrollbar) return 0; /* Already handled by scrollbar widget */
 
-		int row = y - l->base.rect.y - 1;
+			int row = y - l->base.rect.y - 1;
 		int idx = l->scroll_top + row;
 		if (idx >= 0 && idx < l->count) {
 			l->cursor   = idx;
@@ -255,6 +238,9 @@ flv_list *flv_list_new(void)
 	l->base.vt.handle_mouse = list_handle_mouse;
 	l->base.vt.destroy      = list_destroy;
 
+	/* Widgets are enabled by default; calloc leaves this at 0. */
+	l->base.enabled = 1;
+
 	l->cursor         = -1;
 	l->selected       = -1;
 	l->scrollbar = flv_scrollbar_new(FLV_SCROLLBAR_VERTICAL,
@@ -263,6 +249,9 @@ flv_list *flv_list_new(void)
 	l->item_style     = flv_style_default();
 	l->cursor_style   = flv_style_make(FLV_COLOR_DEFAULT, 4, FLV_ATTR_BOLD);
 	l->selected_style = flv_style_make(FLV_COLOR_DEFAULT, 2, FLV_ATTR_BOLD);
+
+	/* Default disabled state: normal style + DIM attribute. */
+	flv_widget_init_disabled_from_normal(&l->base);
 
 	return l;
 }

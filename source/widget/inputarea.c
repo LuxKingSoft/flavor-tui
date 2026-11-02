@@ -8,7 +8,7 @@ static void input_draw(flv_widget *base, flv_canvas *c)
 	flv_inputarea *ia = (flv_inputarea *)base;
 	flv_rect r = ia->base.rect;
 
-	/* Fetch the current visual state (normal, hover, or focused) */
+	/* Fetch the current visual state (normal, hover, focused, or disabled) */
 	flv_widget_state *state = flv_widget_get_state(base);
 
 	/* Fill background */
@@ -51,7 +51,7 @@ static void input_draw(flv_widget *base, flv_canvas *c)
 static int input_handle_key(flv_widget *base, int key)
 {
 	flv_inputarea *ia = (flv_inputarea *)base;
-	if (!ia->base.focused) return 0;
+	if (!ia->base.enabled || !ia->base.focused) return 0;
 
 	int pad_x = ia->base.theme.focused.border.enabled ? 1 : 0;
 	int max_w = ia->base.rect.w - (pad_x * 2);
@@ -138,6 +138,9 @@ flv_inputarea *flv_inputarea_new(int width)
 	ia->base.vt.handle_mouse = input_handle_mouse;
 	ia->base.vt.destroy      = input_destroy;
 
+	/* Widgets are enabled by default; calloc leaves this at 0. */
+	ia->base.enabled = 1;
+
 	ia->cap    = 64;
 	ia->buffer = calloc(1, ia->cap);
 	if (!ia->buffer) { free(ia); return NULL; }
@@ -151,6 +154,9 @@ flv_inputarea *flv_inputarea_new(int width)
 
 	ia->base.theme.focused.border = flv_border_none();
 	ia->base.theme.focused.bg     = flv_style_make(15, 4, FLV_ATTR_BOLD);                /* white on blue */
+
+	/* Default disabled state: normal style + DIM attribute. */
+	flv_widget_init_disabled_from_normal(&ia->base);
 
 	ia->base.rect = flv_rect_make(0, 0, width, 1);
 	return ia;
