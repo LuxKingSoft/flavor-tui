@@ -5,28 +5,33 @@
 #include "scrollbar.h"
 
 /*
- * widget/form.h - Vertical form container with scrolling.
+ * widget/form.h - Vertical form container with scrolling and theming.
  *
- * A form stacks its children vertically. By default, it stretches
- * children to fill the available width. However, you can disable
- * stretching and align children individually.
+ * Per-child `margin` and `align` are respected exactly like in
+ * flv_layout. `stretch_width` is a form-level policy:
+ *   - 1 (default): all children stretch to the available width.
+ *   - 0          : children use their own rect.w and align positions
+ *                  them (per-child) within the slot.
  *
- * Difference from flv_layout(VERTICAL):
- *   - A layout divides the available height evenly among children.
- *   - A form gives each child the height it already has (defaulting
- *     to 3 cells if unset), letting the column grow naturally.
+ * Child margin:
+ *   The form does NOT apply any internal padding of its own. To leave
+ *   space between the form's border and its children, configure a
+ *   default `child_margin`. It is applied uniformly on all four sides
+ *   of every child. Default value is 0 (no padding beyond the
+ *   children's own margins).
  *
- *   Use a layout when children should share space equally (two
- *   panels side by side). Use a form when children have their own
- *   natural heights (input fields, buttons, labels).
+ *   A specific child can override the default per side by setting its
+ *   own `margin` fields. For any side where the child's margin is
+ *   non-zero, that value wins; sides left at zero fall back to
+ *   `child_margin`. Examples with child_margin = 1:
  *
- * Configuration:
- *   - stretch_width: If 1 (default), children's width is overridden to
- *     fill the form's content area. If 0, children keep their original
- *     rect.w (respecting their size).
- *   - align: If stretch_width is 0, determines horizontal placement
- *     (LEFT, CENTER, RIGHT).
- *   - height: The form ALWAYS respects the child's rect.h.
+ *     child->margin = {0, 0, 0, 0}  -> effective {1, 1, 1, 1}
+ *     child->margin = {0, 0, 0, 3}  -> effective {1, 1, 1, 3}
+ *     child->margin = {2, 0, 0, 1}  -> effective {2, 1, 1, 1}
+ *
+ *   The form's own external margin (how far it sits from its parent's
+ *   edges) is controlled via the base widget's `margin` field, like
+ *   every other widget. `child_margin` is unrelated to that.
  *
  * Scrolling:
  *   If the total height of the children exceeds the form's height,
@@ -40,27 +45,21 @@
  *   focus automatically.
  */
 
-typedef enum {
-	FLV_ALIGN_LEFT,
-	FLV_ALIGN_CENTER,
-	FLV_ALIGN_RIGHT
-} flv_align;
-
 typedef struct flv_form {
 	flv_widget   base;
 	flv_widget **children;
 	int          nchildren;
 	int          cap;
 	int          focused_index;
-	int          margin;        /* outer margin (top and left)  */
-	int          spacing;       /* gap between children         */
+
+	int          child_margin;    /* default margin for children (all sides)  */
+	int          spacing;         /* gap between children         */
 
 	int            scroll_top;
 	flv_scrollbar *scrollbar;
 
 	/* --- Layout configuration ------------------------------------ */
-	int            stretch_width; /* 1 = fill width, 0 = respect child w */
-	flv_align      align;         /* Only used if stretch_width == 0     */
+	int            stretch_width; /* default 1 */
 } flv_form;
 
 /*
@@ -75,15 +74,28 @@ flv_form *flv_form_new(void);
 void flv_form_add(flv_form *f, flv_widget *child);
 
 /*
- * flv_form_config - Set margin and spacing, in cells.
+ * flv_form_config - Set the default child margin and inter-child spacing.
+ *
+ * `child_margin` is applied uniformly to all four sides of every child,
+ * unless the child overrides a side with its own non-zero margin.
+ * `spacing` is the gap between consecutive children, added on top of
+ * each child's bottom and top effective margins.
+ *
+ * Both values are in cells. Zero is valid for both.
  */
-void flv_form_config(flv_form *f, int margin, int spacing);
+void flv_form_config(flv_form *f, int child_margin, int spacing);
+
+/*
+ * flv_form_set_child_margin - Set only the default child margin,
+ * leaving spacing unchanged.
+ */
+void flv_form_set_child_margin(flv_form *f, int margin);
 
 /*
  * flv_form_set_stretch - Configure stretching and alignment behavior.
  *
  * If stretch_width is 1, the align parameter is ignored.
  */
-void flv_form_set_stretch(flv_form *f, int stretch_width, flv_align align);
+void flv_form_set_stretch(flv_form *f, int stretch_width);
 
 #endif /* FLAVOR_FORM_H */

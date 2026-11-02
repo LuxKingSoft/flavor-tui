@@ -1,10 +1,8 @@
 #include "widget/form.h"
 #include <stdlib.h>
 
-/*
- * form_get_inner - Calculate the inner content area, respecting the border.
- */
-static void form_get_inner(const flv_form *f, int *x, int *y, int *w, int *h) {
+static void form_get_inner(const flv_form *f, int *x, int *y, int *w, int *h)
+{
 	flv_widget_state *state = flv_widget_get_state((flv_widget *)f);
 	int bw = state->border.enabled ? 1 : 0;
 	*x = f->base.rect.x + bw;
@@ -13,46 +11,64 @@ static void form_get_inner(const flv_form *f, int *x, int *y, int *w, int *h) {
 	*h = f->base.rect.h - 2 * bw;
 }
 
-static void on_scrollbar_change(void *user, int new_offset) {
+static int total_content_height(const flv_form *f)
+{
+	int h = 0;
+	for (int i = 0; i < f->nchildren; i++) {
+		flv_widget *c = f->children[i];
+		flv_margin m = flv_widget_effective_margin(c, f->child_margin);
+		int ch = c->rect.h ? c->rect.h : 3;
+		h += m.top + ch + m.bottom + f->spacing;
+	}
+	if (f->nchildren > 0) h -= f->spacing;
+	return h;
+}
+
+static void on_scrollbar_change(void *user, int new_offset)
+{
 	flv_form *f = (flv_form *)user;
 	f->scroll_top = new_offset;
 }
 
-static void ensure_visible(flv_form *f) {
+static void ensure_visible(flv_form *f)
+{
 	if (f->focused_index < 0 || f->focused_index >= f->nchildren) return;
 
 	int _, r_h;
 	form_get_inner(f, &_, &_, &_, &r_h);
 
-	int content_y = f->margin;
-	int child_h = 0;
-
+	int content_y = 0;
+	int child_h   = 0;
 	for (int i = 0; i <= f->focused_index; i++) {
-		child_h = f->children[i]->rect.h ? f->children[i]->rect.h : 3;
+		flv_widget *c = f->children[i];
+		flv_margin m = flv_widget_effective_margin(c, f->child_margin);
+		int h = c->rect.h ? c->rect.h : 3;
+		content_y += m.top;
 		if (i < f->focused_index) {
-			content_y += child_h + f->spacing;
+			content_y += h + m.bottom + f->spacing;
+		} else {
+			child_h = h + m.bottom;
 		}
 	}
 
-	if (content_y - f->scroll_top < f->margin) {
-		f->scroll_top = content_y - f->margin;
-	} else if (content_y + child_h - f->scroll_top > r_h - f->margin) {
-		f->scroll_top = content_y + child_h - r_h + f->margin;
+	if (content_y - f->scroll_top < 0) {
+		f->scroll_top = content_y;
+	} else if (content_y + child_h - f->scroll_top > r_h) {
+		f->scroll_top = content_y + child_h - r_h;
 	}
 	if (f->scroll_top < 0) f->scroll_top = 0;
 }
 
-static void form_draw(flv_widget *base, flv_canvas *c) {
+static void form_draw(flv_widget *base, flv_canvas *c)
+{
 	flv_form *f = (flv_form *)base;
 	flv_rect r = f->base.rect;
 	if (r.w <= 0 || r.h <= 0) return;
 
 	flv_widget_state *state = flv_widget_get_state(base);
 
-	/* 1. Fill background */
 	flv_canvas_fill(c, r, ' ', state->bg);
 
-	/* 2. Draw border */
 	if (state->border.enabled && r.w > 2 && r.h > 2) {
 		flv_canvas_put(c, r.x,           r.y,           state->border.tl, state->border_color);
 		flv_canvas_put(c, r.x + r.w - 1, r.y,           state->border.tr, state->border_color);
@@ -64,96 +80,94 @@ static void form_draw(flv_widget *base, flv_canvas *c) {
 		flv_canvas_vline(c, r.x + r.w - 1, r.y + 1, r.h - 2, state->border.v, state->border_color);
 	}
 
-	/* 3. Calculate inner area */
 	int inner_x, inner_y, inner_w, inner_h;
 	form_get_inner(f, &inner_x, &inner_y, &inner_w, &inner_h);
 	if (inner_w <= 0 || inner_h <= 0) return;
 
-	/* 4. Compute content height */
-	int content_height = 0;
-	for (int i = 0; i < f->nchildren; i++) {
-		if (f->children[i]->rect.h == 0) f->children[i]->rect.h = 3;
-		content_height += f->children[i]->rect.h + f->spacing;
-	}
-	content_height -= f->spacing;
-	content_height += f->margin * 2;
+	int content_h = total_content_height(f);
+	int has_bar   = (content_h > inner_h);
+	int content_w = inner_w - (has_bar ? 1 : 0);
 
-	int has_bar = (content_height > inner_h);
-	int content_w = inner_w - (f->margin * 2) - (has_bar ? 1 : 0);
+	/* Viewport clip rect for children. */
+	flv_rect old_rect = flv_canvas_rect(c);
+	flv_rect viewport = flv_rect_make(inner_x, inner_y, content_w, inner_h);
+	flv_rect clip_rect = flv_rect_intersect(old_rect, viewport);
 
-	int y = inner_y + f->margin - f->scroll_top;
+	int cy = inner_y - f->scroll_top;
 
-	/* 5. Place and draw children */
 	for (int i = 0; i < f->nchildren; i++) {
 		flv_widget *child = f->children[i];
+		flv_margin m = flv_widget_effective_margin(child, f->child_margin);
 
-		int child_w = child->rect.w;
-		if (f->stretch_width) child_w = content_w;
-		if (child_w > content_w) child_w = content_w;
+		cy += m.top;
 
-		int child_x = inner_x + f->margin;
+		int avail_w = content_w - m.left - m.right;
+		if (avail_w < 0) avail_w = 0;
+		int child_w = f->stretch_width ? avail_w :
+		(child->rect.w < avail_w ? child->rect.w : avail_w);
+		int child_x = inner_x + m.left;
+
 		if (!f->stretch_width) {
-			if (f->align == FLV_ALIGN_CENTER)
-				child_x = inner_x + f->margin + (content_w - child_w) / 2;
-			else if (f->align == FLV_ALIGN_RIGHT)
-				child_x = inner_x + f->margin + content_w - child_w;
+			int extra = avail_w - child_w;
+			if (child->align == FLV_ALIGN_CENTER) child_x += extra / 2;
+			else if (child->align == FLV_ALIGN_RIGHT) child_x += extra;
 		}
 
-		child->rect.x = child_x;
-		child->rect.w = child_w;
-		child->rect.y = y;
+		child->rect = flv_rect_make(child_x, cy, child_w, child->rect.h);
 
-		/* Draw if visible */
-		if (child->rect.y + child->rect.h > inner_y + f->margin &&
-			child->rect.y < inner_y + inner_h - f->margin) {
+		if (child->rect.y + child->rect.h > inner_y &&
+			child->rect.y < inner_y + inner_h)
+		{
+			flv_canvas_set_rect(c, clip_rect);
 			flv_widget_draw(child, c);
-			}
-			y += child->rect.h + f->spacing;
+			flv_canvas_set_rect(c, old_rect);
+		}
+
+		cy += child->rect.h + m.bottom + f->spacing;
 	}
 
-	/* 6. Draw scrollbar */
 	if (has_bar) {
 		f->scrollbar->base.rect = flv_rect_make(inner_x + inner_w - 1, inner_y, 1, inner_h);
-		flv_scrollbar_set_state(f->scrollbar, content_height, inner_h, f->scroll_top);
+		flv_scrollbar_set_state(f->scrollbar, content_h, inner_h, f->scroll_top);
 		flv_widget_draw((flv_widget *)f->scrollbar, c);
 	}
 }
 
-static int form_handle_key(flv_widget *base, int key) {
+static int form_handle_key(flv_widget *base, int key)
+{
 	flv_form *f = (flv_form *)base;
+	if (!base->enabled) return 0;
 	if (f->nchildren == 0) return 0;
 
 	if (key == '\t') {
-		f->children[f->focused_index]->focused = 0;
+		/* Guard against focused_index == -1: access to children[-1] would crash. */
+		if (f->focused_index >= 0 && f->focused_index < f->nchildren)
+			flv_widget_set_focused(f->children[f->focused_index], 0);
 		f->focused_index = (f->focused_index + 1) % f->nchildren;
-		f->children[f->focused_index]->focused = 1;
+		flv_widget_set_focused(f->children[f->focused_index], 1);
 		ensure_visible(f);
 		return 1;
 	}
 
-	if (key == 0401) { /* Shift-Tab */
-		f->children[f->focused_index]->focused = 0;
-		f->focused_index = (f->focused_index - 1 + f->nchildren) % f->nchildren;
-		f->children[f->focused_index]->focused = 1;
+	if (key == 0401) {
+		if (f->focused_index >= 0 && f->focused_index < f->nchildren)
+			flv_widget_set_focused(f->children[f->focused_index], 0);
+		if (f->focused_index < 0)
+			f->focused_index = f->nchildren - 1;
+		else
+			f->focused_index = (f->focused_index - 1 + f->nchildren) % f->nchildren;
+		flv_widget_set_focused(f->children[f->focused_index], 1);
 		ensure_visible(f);
 		return 1;
 	}
 
-	/* Forward to focused child */
 	if (flv_widget_handle_key(f->children[f->focused_index], key))
 		return 1;
 
-	/* Scroll */
 	int _, r_h;
 	form_get_inner(f, &_, &_, &_, &r_h);
-
-	int content_height = 0;
-	for (int i = 0; i < f->nchildren; i++)
-		content_height += f->children[i]->rect.h + f->spacing;
-	content_height -= f->spacing;
-	content_height += f->margin * 2;
-
-	int max_top = content_height - r_h;
+	int content_h = total_content_height(f);
+	int max_top = content_h - r_h;
 	if (max_top < 0) max_top = 0;
 
 	if (key == 0403) { if (f->scroll_top > 0) f->scroll_top--; return 1; }
@@ -166,27 +180,22 @@ static int form_handle_key(flv_widget *base, int key) {
 	return 0;
 }
 
-static int form_handle_mouse(flv_widget *base, flv_mouse_event ev, int x, int y) {
+static int form_handle_mouse(flv_widget *base, flv_mouse_event ev, int x, int y)
+{
 	flv_form *f = (flv_form *)base;
 	int redraw = 0;
 
-	/* Hover tracking for the form itself */
 	if (ev == FLV_MOUSE_EVENT_MOVE) {
 		int old = base->hovered;
 		base->hovered = flv_rect_contains(base->rect, x, y);
 		if (old != base->hovered) redraw = 1;
 	}
 
-	/* Scrollbar */
 	int _, r_h;
 	form_get_inner(f, &_, &_, &_, &r_h);
-	int content_height = 0;
-	for (int i = 0; i < f->nchildren; i++)
-		content_height += f->children[i]->rect.h + f->spacing;
-	content_height -= f->spacing;
-	content_height += f->margin * 2;
+	int content_h = total_content_height(f);
 
-	if (content_height > r_h) {
+	if (content_h > r_h) {
 		if (flv_widget_handle_mouse((flv_widget *)f->scrollbar, ev, x, y))
 			redraw = 1;
 	}
@@ -196,9 +205,9 @@ static int form_handle_mouse(flv_widget *base, flv_mouse_event ev, int x, int y)
 			if (flv_rect_contains(f->children[i]->rect, x, y)) {
 				if (f->focused_index != i) {
 					if (f->focused_index >= 0 && f->focused_index < f->nchildren)
-						f->children[f->focused_index]->focused = 0;
+						flv_widget_set_focused(f->children[f->focused_index], 0);
 					f->focused_index = i;
-					f->children[i]->focused = 1;
+					flv_widget_set_focused(f->children[i], 1);
 				}
 				break;
 			}
@@ -212,14 +221,16 @@ static int form_handle_mouse(flv_widget *base, flv_mouse_event ev, int x, int y)
 	return redraw;
 }
 
-static void form_destroy(flv_widget *base) {
+static void form_destroy(flv_widget *base)
+{
 	flv_form *f = (flv_form *)base;
 	flv_widget_destroy((flv_widget *)f->scrollbar);
 	free(f->children);
 	free(f);
 }
 
-flv_form *flv_form_new(void) {
+flv_form *flv_form_new(void)
+{
 	flv_form *f = calloc(1, sizeof(*f));
 	if (!f) return NULL;
 
@@ -228,13 +239,14 @@ flv_form *flv_form_new(void) {
 	f->base.vt.handle_mouse = form_handle_mouse;
 	f->base.vt.destroy      = form_destroy;
 
-	f->margin        = 1;
+	/* Widgets are enabled by default; calloc leaves this at 0. */
+	f->base.enabled = 1;
+
+	f->child_margin  = 0;   /* default: no margin beyond children's own */
 	f->spacing       = 1;
 	f->stretch_width = 1;
-	f->align         = FLV_ALIGN_LEFT;
 	f->scrollbar     = flv_scrollbar_new(FLV_SCROLLBAR_VERTICAL, on_scrollbar_change, f);
 
-	/* Default theme: no border, transparent bg */
 	f->base.theme.normal.border  = flv_border_none();
 	f->base.theme.normal.bg      = flv_style_default();
 	f->base.theme.hover.border   = flv_border_none();
@@ -242,28 +254,42 @@ flv_form *flv_form_new(void) {
 	f->base.theme.focused.border = flv_border_none();
 	f->base.theme.focused.bg     = flv_style_default();
 
+	/* Default disabled state: normal style + DIM attribute. */
+	flv_widget_init_disabled_from_normal(&f->base);
+
 	return f;
 }
 
-void flv_form_add(flv_form *f, flv_widget *child) {
+void flv_form_add(flv_form *f, flv_widget *child)
+{
 	if (!f || !child) return;
-
 	if (f->nchildren >= f->cap) {
 		f->cap = f->cap ? f->cap * 2 : 8;
 		f->children = realloc(f->children, f->cap * sizeof(flv_widget *));
 	}
-	if (f->nchildren == 0) child->focused = 1;
+	/* The first child receives focus automatically, as documented. */
+	if (f->nchildren == 0) {
+		flv_widget_set_focused(child, 1);
+		f->focused_index = 0;
+	}
 	f->children[f->nchildren++] = child;
 }
 
-void flv_form_config(flv_form *f, int margin, int spacing) {
+void flv_form_config(flv_form *f, int child_margin, int spacing)
+{
 	if (!f) return;
-	f->margin  = margin;
-	f->spacing = spacing;
+	f->child_margin = child_margin;
+	f->spacing      = spacing;
 }
 
-void flv_form_set_stretch(flv_form *f, int stretch_width, flv_align align) {
+void flv_form_set_child_margin(flv_form *f, int margin)
+{
+	if (!f) return;
+	f->child_margin = margin;
+}
+
+void flv_form_set_stretch(flv_form *f, int stretch_width)
+{
 	if (!f) return;
 	f->stretch_width = stretch_width;
-	f->align         = align;
 }
