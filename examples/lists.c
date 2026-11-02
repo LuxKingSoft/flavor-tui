@@ -8,6 +8,10 @@
  *   - Customizing the window title bar and border.
  *   - Updating the UI in response to user actions (without printf,
  *     which would break the ncurses display).
+ *   - Native focus events: on_focus_in / on_focus_out update the
+ *     window title as focus moves between lists.
+ *   - Disabled state: F2 toggles List 2. Its items are drawn with
+ *     FLV_ATTR_DIM while disabled, and it no longer reacts to input.
  */
 
 #include "widget/window.h"
@@ -51,6 +55,32 @@ static void on_activate(flv_list *l, int idx, void *user) {
 	}
 }
 
+/* Focus context for each list. */
+typedef struct {
+	flv_window *win;
+	const char *name;
+} list_focus_ctx;
+
+static void list_on_focus_in(flv_widget *self, void *user) {
+	(void)self;
+	list_focus_ctx *ctx = (list_focus_ctx *)user;
+	char title[128];
+
+	snprintf(title, sizeof(title), "Focus: %s", ctx->name);
+	flv_window_set_border(ctx->win, flv_border_block(),
+						  flv_style_make(6, FLV_COLOR_DEFAULT, 0),
+						  title);
+}
+
+static void list_on_focus_out(flv_widget *self, void *user) {
+	(void)self;
+	list_focus_ctx *ctx = (list_focus_ctx *)user;
+
+	flv_window_set_border(ctx->win, flv_border_block(),
+						  flv_style_make(6, FLV_COLOR_DEFAULT, 0),
+						  "Focus: (none)");
+}
+
 int main(void) {
 	setlocale(LC_ALL, "");
 
@@ -79,14 +109,14 @@ int main(void) {
 	/* Window styling */
 	flv_window_set_border(win, flv_border_block(),
 						  flv_style_make(6, FLV_COLOR_DEFAULT, 0),
-						  "Music Library");
+						  "Music Library (F2 toggles List 2)");
 
 	/* Title bar: blue background, bright-white text */
 	flv_style bar = flv_style_make(15, 4, FLV_ATTR_NONE);
 	flv_window_set_title_bar_style(win, bar);
 	win->title_style = flv_style_make(FLV_COLOR_DEFAULT,
 									  FLV_COLOR_DEFAULT,
-								   FLV_ATTR_BOLD);
+									  FLV_ATTR_BOLD);
 
 	/* Close button: red normal, bright red on hover */
 	flv_style close_n = flv_style_make(15, 1, FLV_ATTR_BOLD);
@@ -96,7 +126,13 @@ int main(void) {
 
 	/* Create a horizontal layout */
 	flv_layout *layout = flv_layout_new(FLV_LAYOUT_HORIZONTAL);
-	flv_layout_config(layout, 1, 1); /* margin=1, spacing=1 */
+	/*
+	 * child_margin=1: each list is 1 cell from the layout border and
+	 * with 2 cells between the two lists (1 from each margin). spacing=0
+	 * because the margin itself already provides the separation, and thus the layout
+	 * matches the 1/2/1 pattern seen in the forms example.
+	 */
+	flv_layout_config(layout, 1, 0);
 
 	/* Create two lists */
 	flv_list *list1 = flv_list_new();
@@ -111,9 +147,23 @@ int main(void) {
 		flv_list_add(list2, buf);
 	}
 
-	/* Register the callback, passing `win` as context */
+	/* Register the activation callback, passing `win` as context */
 	flv_list_set_on_activate(list1, on_activate, win);
 	flv_list_set_on_activate(list2, on_activate, win);
+
+	/* Focus contexts must outlive the callbacks. */
+	list_focus_ctx ctx1 = { win, "List 1" };
+	list_focus_ctx ctx2 = { win, "List 2" };
+
+	list1->base.on_focus_in = list_on_focus_in;
+	list1->base.on_focus_in_user = &ctx1;
+	list1->base.on_focus_out = list_on_focus_out;
+	list1->base.on_focus_out_user = &ctx1;
+
+	list2->base.on_focus_in = list_on_focus_in;
+	list2->base.on_focus_in_user = &ctx2;
+	list2->base.on_focus_out = list_on_focus_out;
+	list2->base.on_focus_out_user = &ctx2;
 
 	/* Add lists to layout, and layout to window */
 	flv_layout_add(layout, (flv_widget *)list1);
@@ -123,10 +173,10 @@ int main(void) {
 	/* Initial focus setup */
 	win->focused_index = 0;
 	layout->focused_index = 0;
-	list1->base.focused = 1;
-	list2->base.focused = 0;
+	flv_widget_set_focused((flv_widget *)list1, 1);
+	flv_widget_set_focused((flv_widget *)list2, 0);
 
-	/* Main event loop */
+	int list2_disabled = 0;
 	int running = 1;
 	while (running) {
 		erase();
@@ -135,6 +185,21 @@ int main(void) {
 
 		int ch = getch();
 		if (ch == 'q' || ch == 27) { running = 0; continue; }
+
+		/* F2 toggles List 2's disabled state. */
+		if (ch == KEY_F(2)) {
+			list2_disabled = !list2_disabled;
+			flv_widget_set_enabled((flv_widget *)list2,
+								   list2_disabled ? 0 : 1);
+
+			char title[128];
+			snprintf(title, sizeof(title), "List 2 %s (F2)",
+					 list2_disabled ? "disabled" : "enabled");
+			flv_window_set_border(win, flv_border_block(),
+								  flv_style_make(6, FLV_COLOR_DEFAULT, 0),
+								  title);
+			continue;
+		}
 
 		/* Mouse events */
 		if (ch == KEY_MOUSE) {
