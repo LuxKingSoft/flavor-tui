@@ -2,10 +2,36 @@
 #include "widget/layout.h"
 #include <stdlib.h>
 
+/*
+ * layout.c - Implementation of the vertical/horizontal layout container.
+ *
+ * A layout divides its available space evenly among its children,
+ * respecting per-child margins, spacing, and alignment. It does not
+ * scroll; if children do not fit, they are clipped to the layout's
+ * rect (or the child's slot) to prevent visual overflow.
+ *
+ * Key logic:
+ *   - Divides the layout rect into equal-sized cells (plus spacing).
+ *   - Applies the child's effective margin (child's margin or the
+ *     layout's default child_margin) to determine the slot.
+ *   - If `stretch_width` is true, the child fills the slot; otherwise,
+ *     the child uses its own dimensions and `align` positions it.
+ *   - Clips the canvas to the child's slot before drawing, ensuring
+ *     no widget draws outside its assigned area.
+ */
+
+/*
+ * layout_draw - Render the layout and its children.
+ *
+ * Calculates the available space, iterates over children, sets their
+ * rects based on the layout direction, margins, and alignment, and
+ * draws them with a clipped canvas rect.
+ */
 static void layout_draw(flv_widget *base, flv_canvas *c)
 {
 	flv_layout *l = (flv_layout *)base;
 	flv_rect r = l->base.rect;
+
 	if (r.w <= 0 || r.h <= 0) return;
 
 	int n = l->nchildren;
@@ -13,23 +39,27 @@ static void layout_draw(flv_widget *base, flv_canvas *c)
 
 	flv_rect old_rect = flv_canvas_rect(c);
 
-	if (l->dir == FLV_LAYOUT_VERTICAL) {
+	if (l->dir == FLV_LAYOUT_VERTICAL)
+	{
 		int total_spacing = l->spacing * (n - 1);
 		int cell_h = (r.h - total_spacing) / n;
 		if (cell_h < 1) cell_h = 1;
 
 		int cy = r.y;
-		for (int i = 0; i < n; i++) {
+		for (int i = 0; i < n; i++)
+		{
 			flv_widget *child = l->children[i];
 			flv_margin m = flv_widget_effective_margin(child, l->child_margin);
 
 			int avail_w = r.w - m.left - m.right;
 			if (avail_w < 0) avail_w = 0;
+
 			int child_w = l->stretch_width ? avail_w :
 			(child->rect.w < avail_w ? child->rect.w : avail_w);
 			int child_x = r.x + m.left;
 
-			if (!l->stretch_width) {
+			if (!l->stretch_width)
+			{
 				int extra = avail_w - child_w;
 				if (child->align == FLV_ALIGN_CENTER) child_x += extra / 2;
 				else if (child->align == FLV_ALIGN_RIGHT) child_x += extra;
@@ -48,23 +78,28 @@ static void layout_draw(flv_widget *base, flv_canvas *c)
 
 			cy += cell_h + l->spacing;
 		}
-	} else {
+	}
+	else
+	{
 		int total_spacing = l->spacing * (n - 1);
 		int cell_w = (r.w - total_spacing) / n;
 		if (cell_w < 1) cell_w = 1;
 
 		int cx = r.x;
-		for (int i = 0; i < n; i++) {
+		for (int i = 0; i < n; i++)
+		{
 			flv_widget *child = l->children[i];
 			flv_margin m = flv_widget_effective_margin(child, l->child_margin);
 
 			int avail_h = r.h - m.top - m.bottom;
 			if (avail_h < 0) avail_h = 0;
+
 			int child_h = l->stretch_width ? avail_h :
 			(child->rect.h < avail_h ? child->rect.h : avail_h);
 			int child_y = r.y + m.top;
 
-			if (!l->stretch_width) {
+			if (!l->stretch_width)
+			{
 				int extra = avail_h - child_h;
 				if (child->align == FLV_ALIGN_CENTER) child_y += extra / 2;
 				else if (child->align == FLV_ALIGN_RIGHT) child_y += extra;
@@ -86,13 +121,22 @@ static void layout_draw(flv_widget *base, flv_canvas *c)
 	}
 }
 
+/*
+ * layout_handle_key - Process keyboard input.
+ *
+ * - Ignores keys if the layout is disabled or empty.
+ * - Tab and Shift-Tab cycle focus between children.
+ * - Other keys are forwarded to the focused child.
+ */
 static int layout_handle_key(flv_widget *base, int key)
 {
 	flv_layout *l = (flv_layout *)base;
+
 	if (!base->enabled) return 0;
 	if (l->nchildren == 0) return 0;
 
-	if (key == '\t') {
+	if (key == '\t')
+	{
 		if (l->focused_index >= 0 && l->focused_index < l->nchildren)
 			flv_widget_set_focused(l->children[l->focused_index], 0);
 
@@ -103,19 +147,32 @@ static int layout_handle_key(flv_widget *base, int key)
 
 	if (l->focused_index >= 0 && l->focused_index < l->nchildren)
 		return flv_widget_handle_key(l->children[l->focused_index], key);
+
 	return 0;
 }
 
+/*
+ * layout_handle_mouse - Process mouse input.
+ *
+ * - Ignores events if the layout is disabled.
+ * - On CLICK, gives focus to the child under the pointer.
+ * - Forwards all events to children.
+ */
 static int layout_handle_mouse(flv_widget *base, flv_mouse_event ev,
 							   int x, int y)
 {
 	flv_layout *l = (flv_layout *)base;
+
 	if (!base->enabled) return 0;
 
-	if (ev == FLV_MOUSE_EVENT_CLICK) {
-		for (int i = 0; i < l->nchildren; i++) {
-			if (flv_rect_contains(l->children[i]->rect, x, y)) {
-				if (l->focused_index != i) {
+	if (ev == FLV_MOUSE_EVENT_CLICK)
+	{
+		for (int i = 0; i < l->nchildren; i++)
+		{
+			if (flv_rect_contains(l->children[i]->rect, x, y))
+			{
+				if (l->focused_index != i)
+				{
 					if (l->focused_index >= 0 &&
 						l->focused_index < l->nchildren)
 						flv_widget_set_focused(l->children[l->focused_index], 0);
@@ -128,13 +185,18 @@ static int layout_handle_mouse(flv_widget *base, flv_mouse_event ev,
 		}
 	}
 
-	for (int i = 0; i < l->nchildren; i++) {
+	for (int i = 0; i < l->nchildren; i++)
+	{
 		if (flv_widget_handle_mouse(l->children[i], ev, x, y))
 			return 1;
 	}
 	return 0;
 }
 
+/*
+ * layout_destroy - Free the layout and its internal array.
+ * Does not destroy the children (the caller owns them).
+ */
 static void layout_destroy(flv_widget *base)
 {
 	flv_layout *l = (flv_layout *)base;
@@ -142,6 +204,9 @@ static void layout_destroy(flv_widget *base)
 	free(l);
 }
 
+/*
+ * flv_layout_new - Allocate and initialize a new layout.
+ */
 flv_layout *flv_layout_new(flv_layout_dir dir)
 {
 	flv_layout *l = calloc(1, sizeof(*l));
@@ -174,11 +239,17 @@ flv_layout *flv_layout_new(flv_layout_dir dir)
 	return l;
 }
 
+/*
+ * flv_layout_add - Append a child widget to the layout.
+ *
+ * The first child added receives focus automatically.
+ */
 flv_error flv_layout_add(flv_layout *l, flv_widget *child)
 {
 	if (!l || !child) return FLV_INVALID_ARG;
 
-	if (l->nchildren >= l->cap) {
+	if (l->nchildren >= l->cap)
+	{
 		int new_cap = l->cap ? l->cap * 2 : 8;
 		flv_widget **tmp = realloc(l->children,
 								   new_cap * sizeof(flv_widget *));
@@ -188,7 +259,8 @@ flv_error flv_layout_add(flv_layout *l, flv_widget *child)
 	}
 
 	/* The first child receives focus automatically, as documented. */
-	if (l->nchildren == 0) {
+	if (l->nchildren == 0)
+	{
 		flv_widget_set_focused(child, 1);
 		l->focused_index = 0;
 	}
@@ -197,6 +269,9 @@ flv_error flv_layout_add(flv_layout *l, flv_widget *child)
 	return FLV_OK;
 }
 
+/*
+ * flv_layout_config - Set the default child margin and spacing.
+ */
 void flv_layout_config(flv_layout *l, int child_margin, int spacing)
 {
 	if (!l) return;
@@ -204,12 +279,18 @@ void flv_layout_config(flv_layout *l, int child_margin, int spacing)
 	l->spacing      = spacing;
 }
 
+/*
+ * flv_layout_set_child_margin - Set only the default child margin.
+ */
 void flv_layout_set_child_margin(flv_layout *l, int margin)
 {
 	if (!l) return;
 	l->child_margin = margin;
 }
 
+/*
+ * flv_layout_set_stretch - Configure whether children stretch to fill the slot.
+ */
 void flv_layout_set_stretch(flv_layout *l, int stretch_width)
 {
 	if (!l) return;
