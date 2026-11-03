@@ -2,6 +2,21 @@
 #include <stdlib.h>
 
 /*
+ * scrollbar.c - Implementation of the standalone scrollbar widget.
+ *
+ * The scrollbar visualizes a scrollable range (where `total` > `visible`)
+ * and translates mouse gestures into offset changes. It does not own
+ * the content; it only reports the requested offset changes via a
+ * callback.
+ *
+ * Interaction model:
+ *   - Click on the arrows: scroll by one line.
+ *   - Click on the track (above/below thumb): page up / page down.
+ *   - Drag the thumb: continuous proportional scroll.
+ *   - Hover: updates visual state for the parts under the pointer.
+ */
+
+/*
  * Scrollbar glyphs.
  *   Block characters for the thumb so it stands out clearly.
  *   Box-drawing for the track so it blends into the background.
@@ -43,7 +58,8 @@ static void get_thumb_rect(const flv_scrollbar *sb, flv_rect *out_rect,
 	int max_offset = sb->total - sb->visible;
 	if (max_offset < 1) max_offset = 1;
 
-	if (sb->orientation == FLV_SCROLLBAR_VERTICAL) {
+	if (sb->orientation == FLV_SCROLLBAR_VERTICAL)
+	{
 		int track_len = r.h - 2;
 		if (track_len < 1) track_len = 1;
 
@@ -51,12 +67,14 @@ static void get_thumb_rect(const flv_scrollbar *sb, flv_rect *out_rect,
 		if (thumb_h < 1) thumb_h = 1;
 
 		int thumb_y = r.y + 1 +
-		(sb->offset * (track_len - thumb_h)) / max_offset;
+			(sb->offset * (track_len - thumb_h)) / max_offset;
 
 		*out_track_start = r.y + 1;
 		*out_track_len   = track_len;
 		*out_rect = flv_rect_make(r.x, thumb_y, 1, thumb_h);
-	} else {
+	}
+	else
+	{
 		int track_len = r.w - 2;
 		if (track_len < 1) track_len = 1;
 
@@ -72,6 +90,16 @@ static void get_thumb_rect(const flv_scrollbar *sb, flv_rect *out_rect,
 	}
 }
 
+/*
+ * scrollbar_draw - Render the scrollbar on the canvas.
+ *
+ * When disabled, all styles (track, thumb, buttons) are dimmed
+ * locally without mutating the user's configured styles.
+ *
+ * The scrollbar is drawn differently based on its orientation:
+ *   Vertical:   [▲] at the top, [▼] at the bottom, track and thumb in between.
+ *   Horizontal: [◀] on the left, [▶] on the right, track and thumb in between.
+ */
 static void scrollbar_draw(flv_widget *base, flv_canvas *c)
 {
 	flv_scrollbar *sb = (flv_scrollbar *)base;
@@ -80,7 +108,7 @@ static void scrollbar_draw(flv_widget *base, flv_canvas *c)
 	if (r.w <= 0 || r.h <= 0) return;
 	if (sb->total <= sb->visible) return;   /* no scrollbar needed */
 
-		flv_rect thumb_r;
+	flv_rect thumb_r;
 	int track_start, track_len;
 	get_thumb_rect(sb, &thumb_r, &track_start, &track_len);
 
@@ -93,7 +121,8 @@ static void scrollbar_draw(flv_widget *base, flv_canvas *c)
 	flv_style btn_st   = sb->btn_style;
 	flv_style btn_h_st = sb->btn_hover_style;
 
-	if (!sb->base.enabled) {
+	if (!sb->base.enabled)
+	{
 		track_st.attrs |= FLV_ATTR_DIM;
 		thumb_st.attrs |= FLV_ATTR_DIM;
 		btn_st.attrs   |= FLV_ATTR_DIM;
@@ -107,7 +136,8 @@ static void scrollbar_draw(flv_widget *base, flv_canvas *c)
 	 *   [│] <- track      (rows 1 to h-2)
 	 *   [▼] <- down arrow (row h-1)
 	 */
-	if (sb->orientation == FLV_SCROLLBAR_VERTICAL) {
+	if (sb->orientation == FLV_SCROLLBAR_VERTICAL)
+	{
 		flv_canvas_put(c, r.x, r.y, CHAR_UP,
 					   sb->hover_part == 1 ? btn_h_st : btn_st);
 		flv_canvas_put(c, r.x, r.y + r.h - 1, CHAR_DOWN,
@@ -116,7 +146,9 @@ static void scrollbar_draw(flv_widget *base, flv_canvas *c)
 						 CHAR_TRACK_V, track_st);
 		flv_canvas_vline(c, thumb_r.x, thumb_r.y, thumb_r.h,
 						 CHAR_THUMB_V, thumb_st);
-	} else {
+	}
+	else
+	{
 		flv_canvas_put(c, r.x, r.y, CHAR_LEFT,
 					   sb->hover_part == 1 ? btn_h_st : btn_st);
 		flv_canvas_put(c, r.x + r.w - 1, r.y, CHAR_RIGHT,
@@ -128,11 +160,28 @@ static void scrollbar_draw(flv_widget *base, flv_canvas *c)
 	}
 }
 
+/*
+ * scrollbar_handle_mouse - Process mouse input.
+ *
+ * This function handles complex drag math, hover detection, and
+ * click-to-scroll behavior.
+ *
+ * Dragging:
+ *   Once a drag starts (PRESS on thumb), the scrollbar accepts MOVE
+ *   events even if the pointer leaves its rect. The new offset is
+ *   calculated proportionally based on the distance moved relative
+ *   to the available track length.
+ *
+ * Clicking:
+ *   Clicking the arrows scrolls by one line.
+ *   Clicking the track pages up/down by `visible - 1` lines.
+ */
 static int scrollbar_handle_mouse(flv_widget *base, flv_mouse_event ev,
 								  int x, int y)
 {
 	flv_scrollbar *sb = (flv_scrollbar *)base;
-	if (!sb->base.enabled) {
+	if (!sb->base.enabled)
+	{
 		sb->is_dragging = 0;
 		return 0;
 	}
@@ -151,8 +200,11 @@ static int scrollbar_handle_mouse(flv_widget *base, flv_mouse_event ev,
 	get_thumb_rect(sb, &thumb_r, &track_start, &track_len);
 	int max_offset = sb->total - sb->visible;
 
-	if (ev == FLV_MOUSE_EVENT_MOVE) {
-		if (sb->is_dragging) {
+	if (ev == FLV_MOUSE_EVENT_MOVE)
+	{
+		if (sb->is_dragging)
+		{
+			int move_offset = 0;
 			/*
 			 * Drag math:
 			 *   dy = pixels moved since PRESS
@@ -162,15 +214,25 @@ static int scrollbar_handle_mouse(flv_widget *base, flv_mouse_event ev,
 			 *   We add move_offset to drag_start_offset to compute
 			 *   the new offset, then clamp to [0, max_offset].
 			 */
-			int dy = y - sb->drag_start_y;
-			int denom = track_len -
-			(sb->orientation == FLV_SCROLLBAR_VERTICAL
-			? thumb_r.h : thumb_r.w);
-			int move_offset = (denom > 0) ? (dy * max_offset) / denom : 0;
+			if (sb->orientation == FLV_SCROLLBAR_VERTICAL)
+			{
+				int dy = y - sb->drag_start_y;
+				int denom = track_len - thumb_r.h;
+				move_offset = (denom > 0) ? (dy * max_offset) / denom : 0;
+			}
+			else
+			{
+				int dx = x - sb->drag_start_x;
+				int denom = track_len - thumb_r.w;
+				move_offset = (denom > 0) ? (dx * max_offset) / denom : 0;
+			}
+
 			int new_off = sb->drag_start_offset + move_offset;
 			if (new_off < 0) new_off = 0;
 			if (new_off > max_offset) new_off = max_offset;
-			if (new_off != sb->offset) {
+
+			if (new_off != sb->offset)
+			{
 				sb->offset = new_off;
 				if (sb->on_scroll)
 					sb->on_scroll(sb->on_scroll_user, sb->offset);
@@ -180,22 +242,29 @@ static int scrollbar_handle_mouse(flv_widget *base, flv_mouse_event ev,
 
 		/* Hover detection: which part is under the pointer? */
 		int old_hover = sb->hover_part;
-		if (flv_rect_contains(thumb_r, x, y)) sb->hover_part = 3;
-		else if (sb->orientation == FLV_SCROLLBAR_VERTICAL &&
-			y == sb->base.rect.y) sb->hover_part = 1;
-		else if (sb->orientation == FLV_SCROLLBAR_VERTICAL &&
-			y == sb->base.rect.y + sb->base.rect.h - 1) sb->hover_part = 2;
-		else if (sb->orientation == FLV_SCROLLBAR_HORIZONTAL &&
-			x == sb->base.rect.x) sb->hover_part = 1;
-		else if (sb->orientation == FLV_SCROLLBAR_HORIZONTAL &&
-			x == sb->base.rect.x + sb->base.rect.w - 1) sb->hover_part = 2;
-		else sb->hover_part = 0;
+		if (flv_rect_contains(thumb_r, x, y))
+			sb->hover_part = 3;
+		else if (sb->orientation == FLV_SCROLLBAR_VERTICAL)
+		{
+			if (y == sb->base.rect.y) sb->hover_part = 1;
+			else if (y == sb->base.rect.y + sb->base.rect.h - 1) sb->hover_part = 2;
+			else sb->hover_part = 0;
+		}
+		else
+		{
+			if (x == sb->base.rect.x) sb->hover_part = 1;
+			else if (x == sb->base.rect.x + sb->base.rect.w - 1) sb->hover_part = 2;
+			else sb->hover_part = 0;
+		}
 		return (old_hover != sb->hover_part);
 	}
 
-	if (ev == FLV_MOUSE_EVENT_PRESS) {
-		if (flv_rect_contains(thumb_r, x, y)) {
+	if (ev == FLV_MOUSE_EVENT_PRESS)
+	{
+		if (flv_rect_contains(thumb_r, x, y))
+		{
 			sb->is_dragging       = 1;
+			sb->drag_start_x      = x;
 			sb->drag_start_y      = y;
 			sb->drag_start_offset = sb->offset;
 			return 1;
@@ -203,15 +272,18 @@ static int scrollbar_handle_mouse(flv_widget *base, flv_mouse_event ev,
 		return 0;
 	}
 
-	if (ev == FLV_MOUSE_EVENT_RELEASE) {
-		if (sb->is_dragging) {
+	if (ev == FLV_MOUSE_EVENT_RELEASE)
+	{
+		if (sb->is_dragging)
+		{
 			sb->is_dragging = 0;
 			return 1;
 		}
 		return 0;
 	}
 
-	if (ev == FLV_MOUSE_EVENT_CLICK) {
+	if (ev == FLV_MOUSE_EVENT_CLICK)
+	{
 		/*
 		 * Safety net: if we were in a drag state and the release event
 		 * never arrived as a separate event (some terminals coalesce
@@ -219,7 +291,8 @@ static int scrollbar_handle_mouse(flv_widget *base, flv_mouse_event ev,
 		 * the end of the interaction. Clear the drag state so future
 		 * MOVE events outside this scrollbar do not continue to scroll.
 		 */
-		if (sb->is_dragging) {
+		if (sb->is_dragging)
+		{
 			sb->is_dragging = 0;
 		}
 		/*
@@ -231,18 +304,23 @@ static int scrollbar_handle_mouse(flv_widget *base, flv_mouse_event ev,
 		 */
 		int delta = (sb->visible > 1) ? sb->visible - 1 : 1;
 
-		if (sb->orientation == FLV_SCROLLBAR_VERTICAL) {
+		if (sb->orientation == FLV_SCROLLBAR_VERTICAL)
+		{
 			/* Click on the up arrow: scroll up one row. */
-			if (y == sb->base.rect.y) {
-				if (sb->on_scroll) {
+			if (y == sb->base.rect.y)
+			{
+				if (sb->on_scroll)
+				{
 					sb->on_scroll(sb->on_scroll_user,
 								  sb->offset > 0 ? sb->offset - 1 : 0);
 				}
 				return 1;
 			}
 			/* Click on the down arrow: scroll down one row. */
-			if (y == sb->base.rect.y + sb->base.rect.h - 1) {
-				if (sb->on_scroll) {
+			if (y == sb->base.rect.y + sb->base.rect.h - 1)
+			{
+				if (sb->on_scroll)
+				{
 					sb->on_scroll(sb->on_scroll_user,
 								  sb->offset < max_offset
 								  ? sb->offset + 1 : max_offset);
@@ -250,18 +328,44 @@ static int scrollbar_handle_mouse(flv_widget *base, flv_mouse_event ev,
 				return 1;
 			}
 			/* Click above the thumb: page up. */
-			if (y < thumb_r.y) {
-				int n = sb->offset - delta; if (n < 0) n = 0;
-				if (sb->on_scroll)
-					sb->on_scroll(sb->on_scroll_user, n);
+			if (y < thumb_r.y)
+			{
+				int n = sb->offset - delta;
+				if (n < 0) n = 0;
+				if (sb->on_scroll) sb->on_scroll(sb->on_scroll_user, n);
 				return 1;
 			}
 			/* Click below the thumb: page down. */
-			if (y > thumb_r.y + thumb_r.h) {
+			if (y > thumb_r.y + thumb_r.h)
+			{
 				int n = sb->offset + delta;
 				if (n > max_offset) n = max_offset;
-				if (sb->on_scroll)
-					sb->on_scroll(sb->on_scroll_user, n);
+				if (sb->on_scroll) sb->on_scroll(sb->on_scroll_user, n);
+				return 1;
+			}
+		}
+		else /* HORIZONTAL */
+		{
+			if (x == sb->base.rect.x)
+			{
+				if (sb->on_scroll) sb->on_scroll(sb->on_scroll_user, sb->offset > 0 ? sb->offset - 1 : 0);
+				return 1;
+			}
+			if (x == sb->base.rect.x + sb->base.rect.w - 1)
+			{
+				if (sb->on_scroll) sb->on_scroll(sb->on_scroll_user, sb->offset < max_offset ? sb->offset + 1 : max_offset);
+				return 1;
+			}
+			if (x < thumb_r.x)
+			{
+				int n = sb->offset - delta; if (n < 0) n = 0;
+				if (sb->on_scroll) sb->on_scroll(sb->on_scroll_user, n);
+				return 1;
+			}
+			if (x > thumb_r.x + thumb_r.w)
+			{
+				int n = sb->offset + delta; if (n > max_offset) n = max_offset;
+				if (sb->on_scroll) sb->on_scroll(sb->on_scroll_user, n);
 				return 1;
 			}
 		}
@@ -269,8 +373,17 @@ static int scrollbar_handle_mouse(flv_widget *base, flv_mouse_event ev,
 	return 0;
 }
 
-static void scrollbar_destroy(flv_widget *base) { free(base); }
+/*
+ * scrollbar_destroy - Free the scrollbar widget.
+ */
+static void scrollbar_destroy(flv_widget *base)
+{
+	free(base);
+}
 
+/*
+ * flv_scrollbar_new - Allocate and initialize a scrollbar.
+ */
 flv_scrollbar *flv_scrollbar_new(flv_scrollbar_orientation dir,
 								 flv_scroll_cb cb, void *user)
 {
@@ -288,16 +401,13 @@ flv_scrollbar *flv_scrollbar_new(flv_scrollbar_orientation dir,
 	sb->on_scroll      = cb;
 	sb->on_scroll_user = user;
 
-	sb->track_style = flv_style_make(FLV_COLOR_DEFAULT,
-									 FLV_COLOR_DEFAULT,
-								  FLV_ATTR_DIM);
-	sb->thumb_style = flv_style_make(FLV_COLOR_DEFAULT,
-									 FLV_COLOR_DEFAULT,
-								  FLV_ATTR_BOLD);
+	sb->track_style = flv_style_make(FLV_COLOR_DEFAULT, FLV_COLOR_DEFAULT,
+									 FLV_ATTR_DIM);
+	sb->thumb_style = flv_style_make(FLV_COLOR_DEFAULT, FLV_COLOR_DEFAULT,
+									 FLV_ATTR_BOLD);
 	sb->btn_style   = flv_style_default();
-	sb->btn_hover_style = flv_style_make(FLV_COLOR_DEFAULT,
-										 FLV_COLOR_DEFAULT,
-									  FLV_ATTR_REVERSE);
+	sb->btn_hover_style = flv_style_make(FLV_COLOR_DEFAULT, FLV_COLOR_DEFAULT,
+										 FLV_ATTR_REVERSE);
 
 	/* Default disabled state: normal style + DIM attribute. */
 	flv_widget_init_disabled_from_normal(&sb->base);
@@ -305,6 +415,12 @@ flv_scrollbar *flv_scrollbar_new(flv_scrollbar_orientation dir,
 	return sb;
 }
 
+/*
+ * flv_scrollbar_set_state - Synchronize the scrollbar with its owner.
+ *
+ * Must be called before every draw, after the owner has updated its
+ * own offset in response to keyboard input or application logic.
+ */
 void flv_scrollbar_set_state(flv_scrollbar *sb, int total, int visible,
 							 int offset)
 {
