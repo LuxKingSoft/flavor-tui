@@ -5,6 +5,19 @@
 #include <string.h>
 
 /*
+ * list.c - Implementation of the scrollable list widget.
+ *
+ * The list manages an array of strings, a cursor index, a selected
+ * index, and a scroll offset. It renders only the visible rows,
+ * reserving the top and bottom rows for the scrollbar arrows.
+ *
+ * The list enforces a "follow the cursor" scroll policy: moving the
+ * cursor beyond the visible area automatically adjusts the scroll
+ * offset. Mouse events are prioritized for the scrollbar and then
+ * used to update the cursor.
+ */
+
+/*
  * visible_rows - Number of item rows that fit in the list.
  *
  *   The list reserves 2 rows for the scrollbar's arrow buttons:
@@ -33,13 +46,24 @@ static int visible_rows(const flv_list *l)
 static void clamp_scroll(flv_list *l)
 {
 	int rows = visible_rows(l);
-	if (rows <= 0) { l->scroll_top = 0; return; }
-	if (l->count == 0) { l->scroll_top = 0; return; }
+
+	if (rows <= 0)
+	{
+		l->scroll_top = 0;
+		return;
+	}
+
+	if (l->count == 0)
+	{
+		l->scroll_top = 0;
+		return;
+	}
 
 	int max_top = l->count - rows;
 	if (max_top < 0) max_top = 0;
 
-	if (l->cursor >= 0) {
+	if (l->cursor >= 0)
+	{
 		if (l->cursor < l->scroll_top)
 			l->scroll_top = l->cursor;
 		if (l->cursor >= l->scroll_top + rows)
@@ -62,11 +86,20 @@ static void on_scrollbar_change(void *user, int new_offset)
 	flv_list *l = (flv_list *)user;
 	l->scroll_top = new_offset;
 	int rows = visible_rows(l);
+
 	if (l->cursor < l->scroll_top) l->cursor = l->scroll_top;
 	if (l->cursor >= l->scroll_top + rows) l->cursor = l->scroll_top + rows - 1;
 	if (l->cursor >= l->count) l->cursor = l->count - 1;
 }
 
+/*
+ * list_draw - Render the list items and scrollbar.
+ *
+ * Calculates which items are visible based on `scroll_top`, applies
+ * the appropriate styles (item, cursor, selected, or disabled), and
+ * draws the text. It handles UTF-8 decoding to draw complete
+ * characters and clips text to the available width.
+ */
 static void list_draw(flv_widget *base, flv_canvas *c)
 {
 	flv_list *l = (flv_list *)base;
@@ -86,7 +119,8 @@ static void list_draw(flv_widget *base, flv_canvas *c)
 	int text_w  = has_bar ? r.w - 1 : r.w;
 	int rows    = r.h - 2;
 
-	for (int i = 0; i < rows; i++) {
+	for (int i = 0; i < rows; i++)
+	{
 		int idx = l->scroll_top + i;
 		if (idx >= l->count) break;
 
@@ -109,7 +143,8 @@ static void list_draw(flv_widget *base, flv_canvas *c)
 
 		const char *p = l->items[idx];
 		int col = 0;
-		while (*p && col < text_w) {
+		while (*p && col < text_w)
+		{
 			unsigned cp = flv_utf8_decode_next(&p);
 			if (cp == 0) break;
 			flv_canvas_put(c, r.x + col, r.y + 1 + i, cp, s);
@@ -122,13 +157,21 @@ static void list_draw(flv_widget *base, flv_canvas *c)
 	 *   We set its rect and state before drawing so it knows what
 	 *   thumb size and position to use.
 	 */
-	if (has_bar) {
+	if (has_bar)
+	{
 		l->scrollbar->base.rect = flv_rect_make(r.x + r.w - 1, r.y, 1, r.h);
 		flv_scrollbar_set_state(l->scrollbar, l->count, rows, l->scroll_top);
 		flv_widget_draw((flv_widget *)l->scrollbar, c);
 	}
 }
 
+/*
+ * list_handle_key - Process keyboard input.
+ *
+ * Handles navigation keys (arrows, Page Up/Down, Home/End) to move
+ * the cursor and trigger scrolling. Enter commits the cursor as the
+ * selection and fires the `on_activate` callback.
+ */
 static int list_handle_key(flv_widget *base, int key)
 {
 	flv_list *l = (flv_list *)base;
@@ -139,26 +182,38 @@ static int list_handle_key(flv_widget *base, int key)
 	int rows = visible_rows(l);
 	if (rows <= 0) rows = 1;
 
-	switch (key) {
+	switch (key)
+	{
 		case 0403: case 'k':   /* Up */
 			if (l->cursor > 0) l->cursor--;
-			clamp_scroll(l); return 1;
+			clamp_scroll(l);
+		return 1;
 		case 0402: case 'j':   /* Down */
 			if (l->cursor + 1 < l->count) l->cursor++;
-			clamp_scroll(l); return 1;
+			clamp_scroll(l);
+		return 1;
 		case 0523:             /* Page Up */
-			l->cursor -= rows; if (l->cursor < 0) l->cursor = 0;
-			clamp_scroll(l); return 1;
+			l->cursor -= rows;
+			if (l->cursor < 0) l->cursor = 0;
+			clamp_scroll(l);
+		return 1;
 		case 0522:             /* Page Down */
-			l->cursor += rows; if (l->cursor >= l->count) l->cursor = l->count - 1;
-			clamp_scroll(l); return 1;
+			l->cursor += rows;
+			if (l->cursor >= l->count) l->cursor = l->count - 1;
+			clamp_scroll(l);
+		return 1;
 		case 0406:             /* Home */
-			l->cursor = 0; clamp_scroll(l); return 1;
+			l->cursor = 0;
+			clamp_scroll(l);
+			return 1;
 		case 0550:             /* End */
-			l->cursor = l->count - 1; clamp_scroll(l); return 1;
+			l->cursor = l->count - 1;
+			clamp_scroll(l);
+			return 1;
 		case '\n': case '\r':
 			/* Enter commits the cursor position as the new selection. */
-			if (l->cursor >= 0) {
+			if (l->cursor >= 0)
+			{
 				l->selected = l->cursor;
 				if (l->on_activate)
 					l->on_activate(l, l->selected, l->on_activate_user);
@@ -168,10 +223,18 @@ static int list_handle_key(flv_widget *base, int key)
 	return 0;
 }
 
+/*
+ * list_handle_mouse - Process mouse input.
+ *
+ * Gives the scrollbar priority for mouse events. If the event is not
+ * consumed by the scrollbar, updates the hover cursor or handles a
+ * click to select an item.
+ */
 static int list_handle_mouse(flv_widget *base, flv_mouse_event ev,
 							 int x, int y)
 {
 	flv_list *l = (flv_list *)base;
+
 	if (!l->base.enabled) return 0;
 
 	/*
@@ -180,7 +243,8 @@ static int list_handle_mouse(flv_widget *base, flv_mouse_event ev,
 	 *   the middle of a drag and needs to see events even when they
 	 *   fall outside its rect.
 	 */
-	if (l->count > (l->base.rect.h - 2)) {
+	if (l->count > (l->base.rect.h - 2))
+	{
 		if (flv_widget_handle_mouse((flv_widget *)l->scrollbar, ev, x, y))
 			return 1;
 	}
@@ -192,24 +256,33 @@ static int list_handle_mouse(flv_widget *base, flv_mouse_event ev,
 	int is_scrollbar = (x == l->base.rect.x + r_w - 1) && (l->count > r_h - 2);
 
 	/* Mouse movement / hover */
-	if (ev == FLV_MOUSE_EVENT_MOVE) {
-		if (!is_scrollbar) {
+	if (ev == FLV_MOUSE_EVENT_MOVE)
+	{
+		if (!is_scrollbar)
+		{
 			int row = y - l->base.rect.y - 1;
 			int idx = l->scroll_top + row;
-			if (idx >= 0 && idx < l->count) {
-				if (l->cursor != idx) { l->cursor = idx; return 1; }
+			if (idx >= 0 && idx < l->count)
+			{
+				if (l->cursor != idx)
+				{
+					l->cursor = idx;
+					return 1;
+				}
 			}
 		}
 		return 0;
 	}
 
 	/* Click */
-	if (ev == FLV_MOUSE_EVENT_CLICK) {
+	if (ev == FLV_MOUSE_EVENT_CLICK)
+	{
 		if (is_scrollbar) return 0; /* Already handled by scrollbar widget */
 
 			int row = y - l->base.rect.y - 1;
 		int idx = l->scroll_top + row;
-		if (idx >= 0 && idx < l->count) {
+		if (idx >= 0 && idx < l->count)
+		{
 			l->cursor   = idx;
 			l->selected = idx;
 			if (l->on_activate) l->on_activate(l, l->selected, l->on_activate_user);
@@ -219,6 +292,12 @@ static int list_handle_mouse(flv_widget *base, flv_mouse_event ev,
 	return 0;
 }
 
+/*
+ * list_destroy - Free the list and its owned resources.
+ *
+ * Destroys the internal scrollbar, clears all item strings, frees
+ * the items array, and frees the list itself.
+ */
 static void list_destroy(flv_widget *base)
 {
 	flv_list *l = (flv_list *)base;
@@ -228,6 +307,9 @@ static void list_destroy(flv_widget *base)
 	free(l);
 }
 
+/*
+ * flv_list_new - Allocate and initialize an empty list.
+ */
 flv_list *flv_list_new(void)
 {
 	flv_list *l = calloc(1, sizeof(*l));
@@ -243,8 +325,8 @@ flv_list *flv_list_new(void)
 
 	l->cursor         = -1;
 	l->selected       = -1;
-	l->scrollbar = flv_scrollbar_new(FLV_SCROLLBAR_VERTICAL,
-									 on_scrollbar_change, l);
+	l->scrollbar      = flv_scrollbar_new(FLV_SCROLLBAR_VERTICAL,
+										  on_scrollbar_change, l);
 
 	l->item_style     = flv_style_default();
 	l->cursor_style   = flv_style_make(FLV_COLOR_DEFAULT, 4, FLV_ATTR_BOLD);
@@ -256,11 +338,18 @@ flv_list *flv_list_new(void)
 	return l;
 }
 
+/*
+ * flv_list_add - Append a copy of `text` to the list.
+ *
+ * Reallocates the internal array if necessary and duplicates the
+ * string. The initial cursor is set to 0 when the first item is added.
+ */
 flv_error flv_list_add(flv_list *l, const char *text)
 {
 	if (!l || !text) return FLV_INVALID_ARG;
 
-	if (l->count >= l->cap) {
+	if (l->count >= l->cap)
+	{
 		int new_cap = l->cap ? l->cap * 2 : 32;
 		char **tmp = realloc(l->items, new_cap * sizeof(char *));
 		if (!tmp) return FLV_NO_MEMORY;
@@ -278,6 +367,9 @@ flv_error flv_list_add(flv_list *l, const char *text)
 	return FLV_OK;
 }
 
+/*
+ * flv_list_clear - Remove all items and reset state.
+ */
 void flv_list_clear(flv_list *l)
 {
 	if (!l) return;
@@ -288,6 +380,9 @@ void flv_list_clear(flv_list *l)
 	l->scroll_top = 0;
 }
 
+/*
+ * flv_list_set_on_activate - Register the activation callback.
+ */
 void flv_list_set_on_activate(flv_list *l,
 							  void (*cb)(flv_list *self, int index,
 										 void *user),
@@ -298,11 +393,17 @@ void flv_list_set_on_activate(flv_list *l,
 	l->on_activate_user = user;
 }
 
+/*
+ * flv_list_get_selected_index - Return the index of the selected item.
+ */
 int flv_list_get_selected_index(const flv_list *l)
 {
 	return l ? l->selected : -1;
 }
 
+/*
+ * flv_list_get_selected_text - Return the text of the selected item.
+ */
 const char *flv_list_get_selected_text(const flv_list *l)
 {
 	if (!l || l->selected < 0 || l->selected >= l->count) return NULL;
