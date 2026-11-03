@@ -21,6 +21,9 @@
  * UI toolkit.
  */
 
+/*
+ * flv_error - Error codes returned by library functions.
+ */
 typedef enum {
 	FLV_OK = 0,           /* success                                   */
 	FLV_END,              /* end of stream; not a failure              */

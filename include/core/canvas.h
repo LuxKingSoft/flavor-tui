@@ -48,7 +48,7 @@ flv_rect flv_canvas_rect(const flv_canvas *c);
  * a valid Unicode scalar value, so callers must never pass it.
  */
 flv_error flv_canvas_put(flv_canvas *c, int x, int y,
-							unsigned codepoint, flv_style s);
+						 unsigned codepoint, flv_style s);
 
 /*
  * flv_canvas_text - Write a NUL-terminated UTF-8 string at (x, y).

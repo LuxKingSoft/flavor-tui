@@ -22,11 +22,14 @@
  *   coordinate space shared by every widget and the canvas.
  */
 
+/*
+ * flv_rect - A rectangle defined by its top-left corner and size.
+ */
 typedef struct {
-	int x;
-	int y;
-	int w;
-	int h;
+	int x;   /* X coordinate of the top-left corner */
+	int y;   /* Y coordinate of the top-left corner */
+	int w;   /* Width in cells (non-negative)       */
+	int h;   /* Height in cells (non-negative)      */
 } flv_rect;
 
 /*

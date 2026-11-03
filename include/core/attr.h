@@ -24,16 +24,30 @@
  *   cells it draws. This makes it cheap for hover states.
  */
 
+/*
+ * flv_attr - Text attributes that can be combined with bitwise OR.
+ *
+ * Each value corresponds to a visual effect that the backend maps to
+ * the underlying terminal capabilities. Not all terminals support all
+ * attributes; unsupported ones are silently ignored.
+ */
 typedef enum {
 	FLV_ATTR_NONE      = 0,
-	FLV_ATTR_BOLD      = 1 << 0,
-	FLV_ATTR_DIM       = 1 << 1,
-	FLV_ATTR_UNDERLINE = 1 << 2,
-	FLV_ATTR_REVERSE   = 1 << 3,   /* swap fg and bg               */
-	FLV_ATTR_BLINK     = 1 << 4,
-	FLV_ATTR_ITALIC    = 1 << 5
+	FLV_ATTR_BOLD      = 1 << 0,   /* Bold or increased intensity        */
+	FLV_ATTR_DIM       = 1 << 1,   /* Dim or decreased intensity         */
+	FLV_ATTR_UNDERLINE = 1 << 2,   /* Underlined text                    */
+	FLV_ATTR_REVERSE   = 1 << 3,   /* Swap fg and bg                     */
+	FLV_ATTR_BLINK     = 1 << 4,   /* Blinking text                      */
+	FLV_ATTR_ITALIC    = 1 << 5    /* Italic text (terminal-dependent)   */
 } flv_attr;
 
+/*
+ * FLV_COLOR_DEFAULT - Sentinel value for the terminal's default color.
+ *
+ * Can be used for both foreground and background. The backend maps it
+ * to the terminal's configured default color, allowing widgets to
+ * blend with the user's theme.
+ */
 #define FLV_COLOR_DEFAULT (-1)
 
 /*
@@ -43,6 +57,11 @@ typedef enum {
  * Passed by value throughout the toolkit. The backend maintains an
  * internal cache of (fg, bg) pairs, so applying the same style to
  * many cells is nearly free after the first call.
+ *
+ * Members:
+ *   fg    : palette index, or FLV_COLOR_DEFAULT
+ *   bg    : palette index, or FLV_COLOR_DEFAULT
+ *   attrs : bitwise OR of flv_attr values
  */
 typedef struct {
 	int      fg;          /* palette index, or FLV_COLOR_DEFAULT */
