@@ -42,7 +42,8 @@ static void on_submit(flv_widget *self, void *user)
 	flv_inputarea_set_text(ia, "");
 }
 
-static void apply_form_theme(flv_form *f, int normal_c, int hover_c, int focus_c) {
+static void apply_form_theme(flv_form *f, int normal_c, int hover_c, int focus_c)
+{
 	f->base.theme.normal.border  = flv_border_single();
 	f->base.theme.normal.border_color = flv_style_make(normal_c, FLV_COLOR_DEFAULT, 0);
 	f->base.theme.normal.bg      = flv_style_make(FLV_COLOR_DEFAULT, FLV_COLOR_DEFAULT, 0);
@@ -57,7 +58,8 @@ static void apply_form_theme(flv_form *f, int normal_c, int hover_c, int focus_c
 }
 
 /* Helper to set margin on all four sides of a widget. */
-static void set_margin(flv_widget *w, int t, int r, int b, int l) {
+static void set_margin(flv_widget *w, int t, int r, int b, int l)
+{
 	w->margin.top    = t;
 	w->margin.right  = r;
 	w->margin.bottom = b;
@@ -65,7 +67,8 @@ static void set_margin(flv_widget *w, int t, int r, int b, int l) {
 }
 
 /* Focus callbacks: show which input/button owns focus in the title. */
-static void on_input_focus_in(flv_widget *self, void *user) {
+static void on_input_focus_in(flv_widget *self, void *user)
+{
 	flv_window *win = (flv_window *)user;
 	flv_inputarea *ia = (flv_inputarea *)self;
 	char title[128];
@@ -75,7 +78,8 @@ static void on_input_focus_in(flv_widget *self, void *user) {
 	flv_window_set_border(win, flv_border_double(), flv_style_default(), title);
 }
 
-static void on_button_focus_in(flv_widget *self, void *user) {
+static void on_button_focus_in(flv_widget *self, void *user)
+{
 	flv_window *win = (flv_window *)user;
 	flv_button *b = (flv_button *)self;
 	char title[128];
@@ -84,17 +88,23 @@ static void on_button_focus_in(flv_widget *self, void *user) {
 	flv_window_set_border(win, flv_border_double(), flv_style_default(), title);
 }
 
-static void on_focus_out(flv_widget *self, void *user) {
+static void on_focus_out(flv_widget *self, void *user)
+{
 	(void)self;
 	flv_window *win = (flv_window *)user;
 	flv_window_set_border(win, flv_border_double(), flv_style_default(),
 						  "Focus: (none)");
 }
 
-int main(void) {
+int main(void)
+{
 	setlocale(LC_ALL, "");
 
-	initscr(); cbreak(); noecho(); keypad(stdscr, TRUE); curs_set(0);
+	initscr();
+	cbreak();
+	noecho();
+	keypad(stdscr, TRUE);
+	curs_set(0);
 
 	flv_backend_init();
 	flv_backend_enable_mouse();
@@ -118,7 +128,8 @@ int main(void) {
 	flv_form_set_stretch(form_left, 1);
 	apply_form_theme(form_left, 2, 3, 6);
 
-	for (int i = 0; i < 6; i++) {
+	for (int i = 0; i < 6; i++)
+	{
 		char label[64];
 		snprintf(label, sizeof(label), "Left %d", i);
 		flv_inputarea *ia = flv_inputarea_new(10);
@@ -172,7 +183,8 @@ int main(void) {
 	flv_form_set_stretch(form_right, 1);
 	apply_form_theme(form_right, 5, 3, 1);
 
-	for (int i = 0; i < 5; i++) {
+	for (int i = 0; i < 5; i++)
+	{
 		char label[64];
 		snprintf(label, sizeof(label), "Right %d", i);
 		flv_inputarea *ia = flv_inputarea_new(10);
@@ -219,16 +231,22 @@ int main(void) {
 
 	int save_disabled = 0;
 	int running = 1;
-	while (running) {
+	while (running)
+	{
 		erase();
 		flv_widget_draw((flv_widget *)win, canvas);
 		refresh();
 
 		int ch = getch();
-		if (ch == 27) { running = 0; continue; }
+		if (ch == 27)
+		{
+			running = 0;
+			continue;
+		}
 
 		/* F2 toggles the Save button's disabled state. */
-		if (ch == KEY_F(2)) {
+		if (ch == KEY_F(2))
+		{
 			save_disabled = !save_disabled;
 			flv_widget_set_enabled((flv_widget *)btn_save,
 								   save_disabled ? 0 : 1);
@@ -241,9 +259,11 @@ int main(void) {
 			continue;
 		}
 
-		if (ch == KEY_MOUSE) {
+		if (ch == KEY_MOUSE)
+		{
 			MEVENT ev;
-			if (getmouse(&ev) == OK) {
+			if (getmouse(&ev) == OK)
+			{
 				if (ev.bstate & BUTTON1_PRESSED)
 					flv_widget_handle_mouse((flv_widget *)win, FLV_MOUSE_EVENT_PRESS, ev.x, ev.y);
 				if (ev.bstate & BUTTON1_RELEASED)
