@@ -6,6 +6,28 @@
 #include <string.h>
 
 /*
+ * window.c - Implementation of the top-level framed container.
+ *
+ * A window draws a border, an optional title bar, and two control
+ * buttons (maximize and close). It hosts zero or more child widgets
+ * and manages focus, mouse events, and clipping for its children.
+ *
+ * The window supports two top-row layouts:
+ *   - Classic (hide_top_line = 0): The top row is a border line. The
+ *     title and buttons are drawn over it.
+ *   - Modern (hide_top_line = 1): The top row is a solid title bar
+ *     filled edge-to-edge. No border characters are drawn on this row.
+ *
+ * Key logic:
+ *   - `draw_title`: Handles centering and left-truncation with "..."
+ *     when the title does not fit.
+ *   - `button_at`: Hit testing for the minimize/maximize and close
+ *     buttons based on their fixed positions from the right edge.
+ *   - `resolve_style` and `win_style`: Handle style inheritance
+ *     (fg/bg) and the disabled (DIM) state.
+ */
+
+/*
  * Minimum width to show the control buttons.
  *
  * Why 15:
@@ -27,23 +49,37 @@
 static int window_handle_mouse(flv_widget *base, flv_mouse_event ev,
 							   int x, int y);
 
+/*
+ * draw_text_clipped - Draw a UTF-8 string, clipping to `max_w`.
+ *
+ * Decodes codepoints one by one and draws them until either the
+ * string ends or the maximum width is reached.
+ */
 static void draw_text_clipped(flv_canvas *c, int x, int y,
 							  const char *s, int max_w, flv_style st)
 {
 	const char *p = s;
-	for (int i = 0; i < max_w && *p; i++) {
+	for (int i = 0; i < max_w && *p; i++)
+	{
 		unsigned cp = flv_utf8_decode_next(&p);
 		if (cp == 0) break;
 		flv_canvas_put(c, x + i, y, cp, st);
 	}
 }
 
+/*
+ * local_strdup - Duplicate a string.
+ *
+ * Returns NULL if `s` is NULL or allocation fails.
+ */
 static char *local_strdup(const char *s)
 {
 	if (!s) return NULL;
+
 	size_t n = strlen(s) + 1;
 	char *p = malloc(n);
 	if (!p) return NULL;
+
 	memcpy(p, s, n);
 	return p;
 }
@@ -79,13 +115,17 @@ static flv_style win_style(const flv_window *w, flv_style s)
  */
 static flv_style resolve_style(const flv_window *w, flv_style s)
 {
-	if (w->hide_top_line) {
+	if (w->hide_top_line)
+	{
 		if (s.fg == FLV_COLOR_DEFAULT) s.fg = w->title_bar_style.fg;
 		if (s.bg == FLV_COLOR_DEFAULT) s.bg = w->title_bar_style.bg;
-	} else {
+	}
+	else
+	{
 		if (s.fg == FLV_COLOR_DEFAULT) s.fg = w->border_style.fg;
 		if (s.bg == FLV_COLOR_DEFAULT) s.bg = w->border_style.bg;
 	}
+
 	if (!w->base.enabled) s.attrs |= FLV_ATTR_DIM;
 	return s;
 }
@@ -129,13 +169,15 @@ static void draw_title(flv_window *w, flv_canvas *c, flv_rect area,
 
 	int total = flv_utf8_strlen(w->title);
 
-	if (total <= area.w) {
+	if (total <= area.w)
+	{
 		int start_x = area.x + (area.w - total) / 2;
 		flv_canvas_text(c, start_x, area.y, w->title, style);
 		return;
 	}
 
-	if (area.w < 4) {
+	if (area.w < 4)
+	{
 		draw_text_clipped(c, area.x, area.y, w->title, area.w, style);
 		return;
 	}
@@ -191,6 +233,15 @@ static int button_at(const flv_window *w, int x, int y)
 /*  Border rendering                                                   */
 /* ------------------------------------------------------------------ */
 
+/*
+ * draw_top_row - Render the top row (title bar or border).
+ *
+ * In modern mode (hide_top_line = 1), the entire row is filled with
+ * the title bar style, and the title and buttons are drawn on top.
+ *
+ * In classic mode, border characters are drawn first, and the title
+ * and buttons overwrite them.
+ */
 static void draw_top_row(flv_window *w, flv_canvas *c)
 {
 	flv_rect r = w->base.rect;
@@ -198,7 +249,8 @@ static void draw_top_row(flv_window *w, flv_canvas *c)
 
 	if (r.w < 2) return;
 
-	if (w->hide_top_line) {
+	if (w->hide_top_line)
+	{
 		/*
 		 * Modern layout: the entire row is the title bar. Fill it
 		 * edge-to-edge with title_bar_style. No border characters are
@@ -207,11 +259,14 @@ static void draw_top_row(flv_window *w, flv_canvas *c)
 		 */
 		flv_style bar_st = win_style(w, w->title_bar_style);
 		flv_canvas_hline(c, r.x, r.y, r.w, ' ', bar_st);
-	} else {
+	}
+	else
+	{
 		/* Classic layout: corners and a horizontal line. */
 		flv_style border_st = win_style(w, w->border_style);
 		flv_canvas_put(c, r.x,           r.y, b.tl, border_st);
 		flv_canvas_put(c, r.x + r.w - 1, r.y, b.tr, border_st);
+
 		if (r.w > 2)
 			flv_canvas_hline(c, r.x + 1, r.y, r.w - 2, b.h, border_st);
 	}
@@ -223,7 +278,8 @@ static void draw_top_row(flv_window *w, flv_canvas *c)
 	? w->title_bar_style
 	: w->border_style);
 
-	if (has_btn) {
+	if (has_btn)
+	{
 		int hover_max   = (w->hovered_button == FLV_WINDOW_BTN_MAXIMIZE);
 		int hover_close = (w->hovered_button == FLV_WINDOW_BTN_CLOSE);
 
@@ -265,7 +321,9 @@ static void draw_top_row(flv_window *w, flv_canvas *c)
 		flv_style title_st   = resolve_style(w, w->title_style);
 		flv_rect  title_area = flv_rect_make(r.x + 1, r.y, r.w - 11, 1);
 		draw_title(w, c, title_area, title_st);
-	} else {
+	}
+	else
+	{
 		/* Narrow: no buttons, wider title area. */
 		flv_style title_st   = resolve_style(w, w->title_style);
 		flv_rect  title_area = flv_rect_make(r.x + 1, r.y, r.w - 2, 1);
@@ -273,6 +331,9 @@ static void draw_top_row(flv_window *w, flv_canvas *c)
 	}
 }
 
+/*
+ * draw_bottom_and_sides - Render the bottom border and vertical sides.
+ */
 static void draw_bottom_and_sides(flv_window *w, flv_canvas *c)
 {
 	flv_rect r = w->base.rect;
@@ -285,7 +346,8 @@ static void draw_bottom_and_sides(flv_window *w, flv_canvas *c)
 	flv_canvas_hline(c, r.x + 1,     r.y + r.h - 1, r.w - 2, b.h, border_st);
 	flv_canvas_put(c, r.x + r.w - 1, r.y + r.h - 1, b.br, border_st);
 
-	if (r.h > 2) {
+	if (r.h > 2)
+	{
 		flv_canvas_vline(c, r.x,           r.y + 1, r.h - 2, b.v, border_st);
 		flv_canvas_vline(c, r.x + r.w - 1, r.y + 1, r.h - 2, b.v, border_st);
 	}
@@ -295,6 +357,13 @@ static void draw_bottom_and_sides(flv_window *w, flv_canvas *c)
 /*  Widget vtable                                                      */
 /* ------------------------------------------------------------------ */
 
+/*
+ * window_draw - Render the window and its children.
+ *
+ * Draws the background, border, and title bar, then clips the canvas
+ * to the window's content rect and draws all children. This ensures
+ * that no child widget can draw outside the window's borders.
+ */
 static void window_draw(flv_widget *base, flv_canvas *c)
 {
 	flv_window *w = (flv_window *)base;
@@ -303,7 +372,8 @@ static void window_draw(flv_widget *base, flv_canvas *c)
 	flv_style bg = win_style(w, w->background_style);
 	flv_canvas_fill(c, w->base.rect, ' ', bg);
 
-	if (w->border.enabled && w->base.rect.w >= 2) {
+	if (w->border.enabled && w->base.rect.w >= 2)
+	{
 		draw_top_row(w, c);
 		draw_bottom_and_sides(w, c);
 	}
@@ -313,20 +383,31 @@ static void window_draw(flv_widget *base, flv_canvas *c)
 	flv_rect clip_rect = flv_rect_intersect(old_rect, content);
 
 	flv_canvas_set_rect(c, clip_rect);
-	for (int i = 0; i < w->nchildren; i++) {
+
+	for (int i = 0; i < w->nchildren; i++)
+	{
 		w->children[i]->rect = content;
 		flv_widget_draw(w->children[i], c);
 	}
+
 	flv_canvas_set_rect(c, old_rect);
 }
 
+/*
+ * window_handle_key - Process keyboard input.
+ *
+ * Gives the focused child the first chance to handle the key. If the
+ * key is Tab and the child did not consume it, cycles focus among the
+ * window's direct children.
+ */
 static int window_handle_key(flv_widget *base, int key)
 {
 	flv_window *w = (flv_window *)base;
 	if (!base->enabled || w->closed) return 0;
 
 	/* Give the focused child first crack at the key. */
-	if (w->focused_index >= 0 && w->focused_index < w->nchildren) {
+	if (w->focused_index >= 0 && w->focused_index < w->nchildren)
+	{
 		if (flv_widget_handle_key(w->children[w->focused_index], key))
 			return 1;
 	}
@@ -336,8 +417,10 @@ static int window_handle_key(flv_widget *base, int key)
 	 * among direct children. Useful when the window has multiple
 	 * children and no container is managing focus.
 	 */
-	if (key == '\t') {
-		if (w->nchildren > 1) {
+	if (key == '\t')
+	{
+		if (w->nchildren > 1)
+		{
 			if (w->focused_index >= 0 && w->focused_index < w->nchildren)
 				flv_widget_set_focused(w->children[w->focused_index], 0);
 
@@ -349,6 +432,12 @@ static int window_handle_key(flv_widget *base, int key)
 	return 0;
 }
 
+/*
+ * window_destroy - Free the window and its owned resources.
+ *
+ * Frees the title string, the children array, and the window itself.
+ * Does not destroy the children (the caller owns them).
+ */
 static void window_destroy(flv_widget *base)
 {
 	flv_window *w = (flv_window *)base;
@@ -361,6 +450,12 @@ static void window_destroy(flv_widget *base)
 /*  Public API                                                         */
 /* ------------------------------------------------------------------ */
 
+/*
+ * flv_window_new - Allocate and initialize a new window.
+ *
+ * Sets up the vtable, enables the widget, and configures the default
+ * theme for normal, hover, focused, and disabled states.
+ */
 flv_window *flv_window_new(void)
 {
 	flv_window *w = calloc(1, sizeof(*w));
@@ -409,6 +504,12 @@ flv_window *flv_window_new(void)
 	return w;
 }
 
+/*
+ * flv_window_set_border - Configure the frame and title.
+ *
+ * The title string is duplicated; the caller keeps ownership of the
+ * original.
+ */
 void flv_window_set_border(flv_window *w,
 						   flv_border_style style,
 						   flv_style border_color,
@@ -421,23 +522,35 @@ void flv_window_set_border(flv_window *w,
 	w->title = local_strdup(title);
 }
 
+/*
+ * flv_window_set_background - Set the fill style for the interior.
+ */
 void flv_window_set_background(flv_window *w, flv_style bg)
 {
 	if (!w) return;
 	w->background_style = bg;
 }
 
+/*
+ * flv_window_set_title_bar_style - Set the title bar background style.
+ *
+ * Only takes visible effect when hide_top_line = 1.
+ */
 void flv_window_set_title_bar_style(flv_window *w, flv_style s)
 {
 	if (!w) return;
 	w->title_bar_style = s;
 }
 
+/*
+ * flv_window_set_button_style - Set normal and hover styles for a button.
+ */
 void flv_window_set_button_style(flv_window *w, flv_window_button btn,
 								 flv_style normal, flv_style hover)
 {
 	if (!w) return;
-	switch (btn) {
+	switch (btn)
+	{
 		case FLV_WINDOW_BTN_MAXIMIZE:
 			w->btn_maximize_style.normal = normal;
 			w->btn_maximize_style.hover  = hover;
@@ -449,17 +562,26 @@ void flv_window_set_button_style(flv_window *w, flv_window_button btn,
 	}
 }
 
+/*
+ * flv_window_set_hide_top_line - Toggle the modern title bar layout.
+ */
 void flv_window_set_hide_top_line(flv_window *w, int hide)
 {
 	if (!w) return;
 	w->hide_top_line = hide ? 1 : 0;
 }
 
+/*
+ * flv_window_add_child - Append a child widget to the window.
+ *
+ * The first child added receives focus automatically.
+ */
 flv_error flv_window_add_child(flv_window *w, flv_widget *child)
 {
 	if (!w || !child) return FLV_INVALID_ARG;
 
-	if (w->nchildren >= w->cap) {
+	if (w->nchildren >= w->cap)
+	{
 		int new_cap = w->cap ? w->cap * 2 : 8;
 		flv_widget **tmp = realloc(w->children,
 								   new_cap * sizeof(flv_widget *));
@@ -469,7 +591,8 @@ flv_error flv_window_add_child(flv_window *w, flv_widget *child)
 	}
 
 	/* The first child receives focus automatically. */
-	if (w->nchildren == 0) {
+	if (w->nchildren == 0)
+	{
 		flv_widget_set_focused(child, 1);
 		w->focused_index = 0;
 	}
@@ -478,6 +601,9 @@ flv_error flv_window_add_child(flv_window *w, flv_widget *child)
 	return FLV_OK;
 }
 
+/*
+ * flv_window_content_rect - Return the interior rect (border subtracted).
+ */
 flv_rect flv_window_content_rect(const flv_window *w)
 {
 	if (!w) return flv_rect_make(0, 0, 0, 0);
@@ -486,17 +612,24 @@ flv_rect flv_window_content_rect(const flv_window *w)
 	return r;
 }
 
+/*
+ * flv_window_set_screen_rect - Set the target rect for maximize.
+ */
 void flv_window_set_screen_rect(flv_window *w, flv_rect screen)
 {
 	if (!w) return;
 	w->screen_rect = screen;
 }
 
+/*
+ * flv_window_set_action - Install a custom handler for a button.
+ */
 void flv_window_set_action(flv_window *w, flv_window_button btn,
 						   flv_window_action_fn fn, void *user)
 {
 	if (!w) return;
-	switch (btn) {
+	switch (btn)
+	{
 		case FLV_WINDOW_BTN_MAXIMIZE:
 			w->on_maximize      = fn;
 			w->on_maximize_user = user;
@@ -508,30 +641,50 @@ void flv_window_set_action(flv_window *w, flv_window_button btn,
 	}
 }
 
+/*
+ * flv_window_activate_button - Fire a button's action programmatically.
+ *
+ * Runs the custom handler if one is installed; otherwise applies the
+ * default behavior (maximize or close).
+ */
 void flv_window_activate_button(flv_window *w, flv_window_button btn)
 {
 	if (!w || w->closed) return;
 
 	/* Custom handler first. */
-	switch (btn) {
+	switch (btn)
+	{
 		case FLV_WINDOW_BTN_MAXIMIZE:
-			if (w->on_maximize) { w->on_maximize(w, w->on_maximize_user); return; }
+			if (w->on_maximize)
+			{
+				w->on_maximize(w, w->on_maximize_user);
+				return;
+			}
 			break;
 		case FLV_WINDOW_BTN_CLOSE:
-			if (w->on_close) { w->on_close(w, w->on_close_user); return; }
+			if (w->on_close)
+			{
+				w->on_close(w, w->on_close_user);
+				return;
+			}
 			break;
 	}
 
 	/* Default behavior. */
-	switch (btn) {
+	switch (btn)
+	{
 		case FLV_WINDOW_BTN_MAXIMIZE:
 			/* No-op if the caller has not provided the screen size. */
 			if (w->screen_rect.w <= 0 || w->screen_rect.h <= 0) break;
-			if (!w->maximized) {
+
+			if (!w->maximized)
+			{
 				w->saved_rect = w->base.rect;
 				w->base.rect  = w->screen_rect;
 				w->maximized  = 1;
-			} else {
+			}
+			else
+			{
 				w->base.rect  = w->saved_rect;
 				w->maximized  = 0;
 			}
@@ -543,6 +696,14 @@ void flv_window_activate_button(flv_window *w, flv_window_button btn)
 	}
 }
 
+/*
+ * window_handle_mouse - Process mouse input.
+ *
+ * - MOVE updates the hover state of the buttons.
+ * - CLICK on a button activates it.
+ * - CLICK on a child gives it focus.
+ * - All other events are forwarded to children.
+ */
 static int window_handle_mouse(flv_widget *base, flv_mouse_event ev,
 							   int x, int y)
 {
@@ -551,19 +712,22 @@ static int window_handle_mouse(flv_widget *base, flv_mouse_event ev,
 
 	int hit = button_at(w, x, y);
 
-	if (ev == FLV_MOUSE_EVENT_MOVE) {
+	if (ev == FLV_MOUSE_EVENT_MOVE)
+	{
 		int old = w->hovered_button;
 		w->hovered_button = hit;
 		int redraw = (old != hit);
 
-		for (int i = 0; i < w->nchildren; i++) {
+		for (int i = 0; i < w->nchildren; i++)
+		{
 			if (flv_widget_handle_mouse(w->children[i], ev, x, y))
 				redraw = 1;
 		}
 		return redraw;
 	}
 
-	if (ev == FLV_MOUSE_EVENT_CLICK && hit >= 0) {
+	if (ev == FLV_MOUSE_EVENT_CLICK && hit >= 0)
+	{
 		flv_window_activate_button(w, hit);
 		return 1;
 	}
@@ -573,10 +737,14 @@ static int window_handle_mouse(flv_widget *base, flv_mouse_event ev,
 	 * pointer, then forward the event. This is what makes clicking
 	 * a list inside a window behave as expected.
 	 */
-	if (ev == FLV_MOUSE_EVENT_CLICK) {
-		for (int i = 0; i < w->nchildren; i++) {
-			if (flv_rect_contains(w->children[i]->rect, x, y)) {
-				if (w->focused_index != i) {
+	if (ev == FLV_MOUSE_EVENT_CLICK)
+	{
+		for (int i = 0; i < w->nchildren; i++)
+		{
+			if (flv_rect_contains(w->children[i]->rect, x, y))
+			{
+				if (w->focused_index != i)
+				{
 					if (w->focused_index >= 0 &&
 						w->focused_index < w->nchildren)
 						flv_widget_set_focused(w->children[w->focused_index], 0);
@@ -589,18 +757,25 @@ static int window_handle_mouse(flv_widget *base, flv_mouse_event ev,
 		}
 	}
 
-	for (int i = 0; i < w->nchildren; i++) {
+	for (int i = 0; i < w->nchildren; i++)
+	{
 		if (flv_widget_handle_mouse(w->children[i], ev, x, y))
 			return 1;
 	}
 	return 0;
 }
 
+/*
+ * flv_window_is_maximized - Return 1 if the window is maximized.
+ */
 int flv_window_is_maximized(const flv_window *w)
 {
 	return w ? w->maximized : 0;
 }
 
+/*
+ * flv_window_is_closed - Return 1 if the window is closed.
+ */
 int flv_window_is_closed(const flv_window *w)
 {
 	return w ? w->closed : 0;
