@@ -53,14 +53,15 @@ typedef struct flv_scrollbar {
 	flv_widget base;
 	flv_scrollbar_orientation orientation;
 
-	/* --- Range, injected by the owner ---------------------------- */
+	/* --- Range, injected by the owner --------------------------- */
 	int total;      /* total number of items / lines in the content */
 	int visible;    /* number of items / lines currently visible    */
 	int offset;     /* current top of the viewport                  */
 
 	/* --- Drag state --------------------------------------------- */
 	int is_dragging;
-	int drag_start_y;         /* pointer position at PRESS          */
+	int drag_start_x;         /* poiter position at PRESS (x-axis)  */
+	int drag_start_y;         /* pointer position at PRESS (y-axis) */
 	int drag_start_offset;    /* offset at PRESS, for delta math    */
 
 	/* --- Hover state -------------------------------------------- */
