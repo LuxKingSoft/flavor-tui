@@ -3,6 +3,34 @@
 #include <stdlib.h>
 #include <string.h>
 
+/*
+ * button.c - Implementation of the interactive push button.
+ *
+ * The button is a leaf widget. It draws a label centered in its
+ * rect, an optional border based on the current widget state, and
+ * handles keyboard and mouse input to trigger a click event.
+ *
+ * Click event flow:
+ *   - Keyboard: Enter, Space, or Carriage Return fires the generic
+ *     click event directly.
+ *   - Mouse: PRESS sets the pressed state, RELEASE clears it. The
+ *     actual click callback is fired by the global mouse dispatcher
+ *     on FLV_MOUSE_EVENT_CLICK, which ensures a single callback per
+ *     complete click gesture.
+ */
+
+/*
+ * button_draw - Render the button on the canvas.
+ *
+ * The button uses the widget state (normal, hover, focused, disabled)
+ * to determine its background and border. If the user is pressing
+ * the mouse button, the `style_pressed` overrides the background to
+ * provide visual feedback.
+ *
+ * The label is centered horizontally and vertically within the rect.
+ * The horizontal centering uses flv_utf8_strlen to count visual
+ * characters, not bytes, so multibyte labels are aligned correctly.
+ */
 static void button_draw(flv_widget *base, flv_canvas *c)
 {
 	flv_button *b = (flv_button *)base;
@@ -35,6 +63,13 @@ static void button_draw(flv_widget *base, flv_canvas *c)
 	flv_canvas_text(c, tx, ty, b->label, s);
 }
 
+/*
+ * button_handle_key - Process keyboard input.
+ *
+ * Only responds when the button is both enabled and focused.
+ * Enter, Space, and Carriage Return trigger the click event via
+ * flv_widget_emit_click, which invokes the generic on_click callback.
+ */
 static int button_handle_key(flv_widget *base, int key)
 {
 	flv_button *b = (flv_button *)base;
@@ -48,6 +83,16 @@ static int button_handle_key(flv_widget *base, int key)
 	return 0;
 }
 
+/*
+ * button_handle_mouse - Process mouse input.
+ *
+ * MOVE: Updates the hover state.
+ * PRESS: If inside the button, sets `is_pressing` for visual feedback.
+ * RELEASE: Clears `is_pressing`. The click callback is NOT fired here;
+ *          it is fired by the global dispatcher on FLV_MOUSE_EVENT_CLICK.
+ *          This prevents double-firing if the terminal sends both
+ *          RELEASE and CLICK events.
+ */
 static int button_handle_mouse(flv_widget *base, flv_mouse_event ev, int x, int y)
 {
 	flv_button *b = (flv_button *)base;
@@ -77,6 +122,9 @@ static int button_handle_mouse(flv_widget *base, flv_mouse_event ev, int x, int 
 	return 0;
 }
 
+/*
+ * button_destroy - Free the button and its resources.
+ */
 static void button_destroy(flv_widget *base)
 {
 	flv_button *b = (flv_button *)base;
@@ -84,6 +132,13 @@ static void button_destroy(flv_widget *base)
 	free(b);
 }
 
+/*
+ * flv_button_new - Allocate and initialize a button.
+ *
+ * Sets up the vtable, enables the widget, copies the label, and
+ * registers the click callback in the generic widget event system
+ * (base.on_click). The default theme is configured here.
+ */
 flv_button *flv_button_new(const char *label,
 						   flv_widget_event_fn on_click,
 						   void *user)
@@ -128,6 +183,12 @@ flv_button *flv_button_new(const char *label,
 	return b;
 }
 
+/*
+ * flv_button_set_size - Set the explicit width and height of the button.
+ *
+ * Note that layout containers may override this size during their
+ * layout pass, depending on their stretch policy.
+ */
 void flv_button_set_size(flv_button *b, int w, int h)
 {
 	if (!b) return;
