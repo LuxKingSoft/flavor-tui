@@ -37,11 +37,13 @@
  * us to update the window title to display the selected item, giving
  * the user visual feedback without breaking the ncurses screen buffer.
  */
-static void on_activate(flv_list *l, int idx, void *user) {
+static void on_activate(flv_list *l, int idx, void *user)
+{
 	flv_window *win = (flv_window *)user;
 
 	/* idx is the exact index of the activated item */
-	if (idx >= 0 && idx < l->count) {
+	if (idx >= 0 && idx < l->count)
+	{
 		const char *text = l->items[idx];
 
 		/* Update the window title to show the selection */
@@ -56,12 +58,14 @@ static void on_activate(flv_list *l, int idx, void *user) {
 }
 
 /* Focus context for each list. */
-typedef struct {
+typedef struct
+{
 	flv_window *win;
 	const char *name;
 } list_focus_ctx;
 
-static void list_on_focus_in(flv_widget *self, void *user) {
+static void list_on_focus_in(flv_widget *self, void *user)
+{
 	(void)self;
 	list_focus_ctx *ctx = (list_focus_ctx *)user;
 	char title[128];
@@ -72,7 +76,8 @@ static void list_on_focus_in(flv_widget *self, void *user) {
 						  title);
 }
 
-static void list_on_focus_out(flv_widget *self, void *user) {
+static void list_on_focus_out(flv_widget *self, void *user)
+{
 	(void)self;
 	list_focus_ctx *ctx = (list_focus_ctx *)user;
 
@@ -81,7 +86,8 @@ static void list_on_focus_out(flv_widget *self, void *user) {
 						  "Focus: (none)");
 }
 
-int main(void) {
+int main(void)
+{
 	setlocale(LC_ALL, "");
 
 	/* Initialize ncurses */
@@ -138,7 +144,8 @@ int main(void) {
 	flv_list *list1 = flv_list_new();
 	flv_list *list2 = flv_list_new();
 
-	for (int i = 0; i < 50; i++) {
+	for (int i = 0; i < 50; i++)
+	{
 		char buf[64];
 		snprintf(buf, sizeof(buf), "List 1 - Item %d", i);
 		flv_list_add(list1, buf);
@@ -178,16 +185,22 @@ int main(void) {
 
 	int list2_disabled = 0;
 	int running = 1;
-	while (running) {
+	while (running)
+	{
 		erase();
 		flv_widget_draw((flv_widget *)win, canvas);
 		refresh();
 
 		int ch = getch();
-		if (ch == 'q' || ch == 27) { running = 0; continue; }
+		if (ch == 'q' || ch == 27)
+		{
+			running = 0;
+			continue;
+		}
 
 		/* F2 toggles List 2's disabled state. */
-		if (ch == KEY_F(2)) {
+		if (ch == KEY_F(2))
+		{
 			list2_disabled = !list2_disabled;
 			flv_widget_set_enabled((flv_widget *)list2,
 								   list2_disabled ? 0 : 1);
@@ -202,26 +215,35 @@ int main(void) {
 		}
 
 		/* Mouse events */
-		if (ch == KEY_MOUSE) {
+		if (ch == KEY_MOUSE)
+		{
 			MEVENT ev;
-			if (getmouse(&ev) == OK) {
-				if (ev.bstate & BUTTON1_PRESSED) {
+			if (getmouse(&ev) == OK)
+			{
+				/*
+				 * Use separate if statements instead of else-if.
+				 * ncurses may report RELEASED and CLICKED in the same
+				 * MEVENT. Using else-if would drop the CLICK event,
+				 * and the button's click callback would never fire.
+				 */
+				if (ev.bstate & BUTTON1_PRESSED)
 					flv_widget_handle_mouse((flv_widget *)win, FLV_MOUSE_EVENT_PRESS, ev.x, ev.y);
-				} else if (ev.bstate & BUTTON1_RELEASED) {
+				if (ev.bstate & BUTTON1_RELEASED)
 					flv_widget_handle_mouse((flv_widget *)win, FLV_MOUSE_EVENT_RELEASE, ev.x, ev.y);
-				} else if (ev.bstate & BUTTON1_CLICKED) {
+				if (ev.bstate & BUTTON1_CLICKED)
 					flv_widget_handle_mouse((flv_widget *)win, FLV_MOUSE_EVENT_CLICK, ev.x, ev.y);
-				} else if (ev.bstate & REPORT_MOUSE_POSITION) {
+				if (ev.bstate & REPORT_MOUSE_POSITION)
 					flv_widget_handle_mouse((flv_widget *)win, FLV_MOUSE_EVENT_MOVE, ev.x, ev.y);
-				}
 			}
 			continue;
 		}
 
 		/* Keyboard events */
-		if (!flv_widget_handle_key((flv_widget *)win, ch)) {
+		if (!flv_widget_handle_key((flv_widget *)win, ch))
+		{
 			/* Shortcuts for window controls */
-			switch (ch) {
+			switch (ch)
+			{
 				case 'm':
 					flv_window_activate_button(win, FLV_WINDOW_BTN_MAXIMIZE);
 					break;
@@ -238,15 +260,15 @@ int main(void) {
 
 	/* Cleanup */
 	flv_backend_disable_mouse();
-	flv_widget_destroy((flv_widget *)win); /* destroys children? No, win doesn't own them */
 
-	/* In a real app, we should destroy the layout and lists separately if we
-	 * don't have a tree destroy function. But since the process exits,
-	 * the OS cleans up. For correctness: */
+	/*
+	 * The window does not own its children, so we must destroy them
+	 * explicitly. In a real app, you would typically destroy the
+	 * container first, then the leaves.
+	 */
+	flv_widget_destroy((flv_widget *)win);
 	flv_widget_destroy((flv_widget *)list1);
 	flv_widget_destroy((flv_widget *)list2);
-	/* Note: layout will be destroyed when we destroy the window? No,
-	 * window just frees the array of pointers. We should destroy it. */
 	flv_widget_destroy((flv_widget *)layout);
 
 	flv_backend_canvas_free(canvas);
