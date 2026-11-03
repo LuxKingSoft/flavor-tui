@@ -1,6 +1,15 @@
 #include "core/error.h"
 
 /*
+ * error.c - Implementation of error code to string mapping.
+ *
+ * Provides a single function to convert an flv_error value into a
+ * human-readable string. The strings are compile-time constants and
+ * are not localized; applications that need localized messages should
+ * switch on the flv_error value directly.
+ */
+
+/*
  * flv_strerror - Map an error code to a human-readable string.
  *
  * The strings are compile-time constants. They are not translated;

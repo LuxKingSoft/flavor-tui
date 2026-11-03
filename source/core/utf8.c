@@ -1,5 +1,29 @@
 #include "core/utf8.h"
 
+/*
+ * utf8.c - Implementation of minimal UTF-8 decoding utilities.
+ *
+ * These functions bridge the gap between byte-oriented C strings and
+ * terminal cells (one cell per Unicode codepoint). They are used by
+ * widgets to align text, truncate strings, and advance the cursor by
+ * visual characters instead of bytes.
+ */
+
+/*
+ * flv_utf8_decode_next - Read the next codepoint from a UTF-8 string.
+ *
+ * Advances the pointer `*p` past the decoded character. The decoding
+ * follows the standard UTF-8 bit patterns:
+ *
+ *   1 byte : 0xxxxxxx
+ *   2 bytes: 110xxxxx 10xxxxxx
+ *   3 bytes: 1110xxxx 10xxxxxx 10xxxxxx
+ *   4 bytes: 11110xxx 10xxxxxx 10xxxxxx 10xxxxxx
+ *
+ * Returns the Unicode codepoint. Returns 0 if the string has ended.
+ * Returns 0xFFFD (Unicode replacement character) on malformed
+ * sequences, advancing the pointer by one byte to resynchronize.
+ */
 unsigned flv_utf8_decode_next(const char **p)
 {
 	const unsigned char *s = (const unsigned char *)*p;
@@ -15,21 +39,28 @@ unsigned flv_utf8_decode_next(const char **p)
 	else if ((*s & 0xF8) == 0xF0) { cp =  *s & 0x07; extra = 3; }
 	else                          { *p += 1; return 0xFFFD; } /* Invalid leading byte */
 
-	s++;
-	for (int i = 0; i < extra; i++) {
-		/* Check for continuation byte format (10xxxxxx) */
-		if ((*s & 0xC0) != 0x80) {
-			*p += 1;
-			return 0xFFFD;
-		}
-		cp = (cp << 6) | (*s & 0x3F);
 		s++;
-	}
+		for (int i = 0; i < extra; i++) {
+			/* Check for continuation byte format (10xxxxxx) */
+			if ((*s & 0xC0) != 0x80) {
+				*p += 1;
+				return 0xFFFD;
+			}
+			cp = (cp << 6) | (*s & 0x3F);
+			s++;
+		}
 
-	*p += extra + 1;
-	return cp;
+		*p += extra + 1;
+		return cp;
 }
 
+/*
+ * flv_utf8_strlen - Count the number of visual characters (codepoints).
+ *
+ * Use this instead of strlen() when you need to know how many terminal
+ * cells a string will occupy. The function iterates over the string
+ * decoding each codepoint and incrementing a counter.
+ */
 int flv_utf8_strlen(const char *str)
 {
 	int n = 0;
@@ -41,6 +72,14 @@ int flv_utf8_strlen(const char *str)
 	return n;
 }
 
+/*
+ * flv_utf8_skip_n - Skip `n` visual characters.
+ *
+ * Returns a pointer to the character after skipping `n` codepoints.
+ * If the string is shorter than `n`, returns a pointer to the NUL
+ * terminator. Useful for left-truncation (e.g., adding "..." at the
+ * start of a string).
+ */
 const char *flv_utf8_skip_n(const char *str, int n)
 {
 	const char *p = str;
