@@ -2,20 +2,63 @@
 #include <stdlib.h>
 #include <string.h>
 
-typedef struct {
+/*
+ * textbox.c - Implementation of the generic multi-line text input.
+ *
+ * The textbox manages a byte buffer, a visual cursor position, and
+ * horizontal and vertical scroll offsets. It supports multiple wrapping
+ * modes, optional scrollbars, and single-line restrictions.
+ *
+ * The rendering pipeline relies on `flv_visual_line` structures, which
+ * map the absolute byte offsets in the buffer to the visual lines
+ * drawn on the screen. This is necessary because a single logical
+ * line (e.g., "Hello World") might span multiple visual lines if
+ * word wrap is enabled and the viewport is narrow.
+ */
+
+/*
+ * flv_visual_line - Represents a single line of text on the screen.
+ *
+ * start: The byte offset in the main buffer where this visual line begins.
+ * len:   The number of bytes to draw for this visual line (excluding
+ *        the newline character).
+ */
+typedef struct
+{
 	int start;
 	int len;
 } flv_visual_line;
 
-static void on_vscroll_change(void *user, int new_offset) {
+/*
+ * on_vscroll_change - Callback invoked when the vertical scrollbar moves.
+ */
+static void on_vscroll_change(void *user, int new_offset)
+{
 	((flv_textbox *)user)->scroll_y = new_offset;
 }
 
-static void on_hscroll_change(void *user, int new_offset) {
+/*
+ * on_hscroll_change - Callback invoked when the horizontal scrollbar moves.
+ */
+static void on_hscroll_change(void *user, int new_offset)
+{
 	((flv_textbox *)user)->scroll_x = new_offset;
 }
 
-static flv_visual_line *textbox_get_lines(const flv_textbox *tb, int width, int *out_count, int *out_max_width)
+/*
+ * textbox_get_lines - Compute the visual lines for a given viewport width.
+ *
+ * If the textbox is in SINGLE_LINE mode, the entire buffer is treated
+ * as one visual line, regardless of newline characters in the buffer.
+ *
+ * Otherwise, it iterates through the buffer, respecting explicit newlines
+ * and applying word-wrap or line-wrap logic based on the flags.
+ *
+ * Returns a dynamically allocated array of flv_visual_line structs.
+ * The caller is responsible for freeing it.
+ */
+static flv_visual_line *textbox_get_lines(const flv_textbox *tb, int width, int
+										  *out_count, int *out_max_width)
 {
 	if (tb->flags & FLV_TEXTBOX_SINGLE_LINE)
 	{
@@ -44,14 +87,20 @@ static flv_visual_line *textbox_get_lines(const flv_textbox *tb, int width, int 
 
 		while (i < tb->len)
 		{
+			/* Explicit newline forces a line break */
 			if (tb->buffer[i] == '\n')
 			{
 				i++;
 				break;
 			}
 
+			/* Check for wrapping */
 			if ((tb->flags & (FLV_TEXTBOX_WORD_WRAP | FLV_TEXTBOX_LINE_WRAP)) && visual_len == width)
 			{
+				/*
+				 * If word wrap is enabled and we found a space,
+				 * backtrack to the space so the word moves to the next line.
+				 */
 				if ((tb->flags & FLV_TEXTBOX_WORD_WRAP) && last_space != -1 && last_space >= line_start)
 				{
 					i = last_space + 1;
@@ -61,7 +110,9 @@ static flv_visual_line *textbox_get_lines(const flv_textbox *tb, int width, int 
 			}
 
 			if (tb->buffer[i] == ' ')
+			{
 				last_space = i;
+			}
 
 			visual_len++;
 			i++;
@@ -73,6 +124,7 @@ static flv_visual_line *textbox_get_lines(const flv_textbox *tb, int width, int 
 		count++;
 	}
 
+	/* Ensure there's at least one line (e.g., empty text or trailing newline) */
 	if (count == 0 || (tb->len > 0 && tb->buffer[tb->len - 1] == '\n'))
 	{
 		lines[count].start = tb->len;
@@ -85,12 +137,19 @@ static flv_visual_line *textbox_get_lines(const flv_textbox *tb, int width, int 
 	return lines;
 }
 
+/*
+ * textbox_get_cursor_visual - Map the absolute cursor_pos to visual (x, y).
+ *
+ * Translates the byte offset `cursor_pos` into a row (y) and column (x)
+ * relative to the visual lines array.
+ */
 static void textbox_get_cursor_visual(const flv_textbox *tb, flv_visual_line *lines, int count, int *out_x, int *out_y)
 {
 	for (int i = 0; i < count; i++)
 	{
 		if (tb->cursor_pos >= lines[i].start && tb->cursor_pos <= lines[i].start + lines[i].len)
 		{
+			/* If exactly at the end of a line, check if it wraps to the next line */
 			if (tb->cursor_pos == lines[i].start + lines[i].len && i < count - 1 && lines[i+1].start == tb->cursor_pos)
 			{
 				*out_x = 0;
@@ -106,7 +165,11 @@ static void textbox_get_cursor_visual(const flv_textbox *tb, flv_visual_line *li
 	*out_y = count - 1;
 }
 
-static void textbox_set_cursor_visual(flv_textbox *tb, flv_visual_line *lines, int count, int x, int y)
+/*
+ * textbox_set_cursor_visual - Map visual (x, y) back to absolute cursor_pos.
+ */
+static void textbox_set_cursor_visual(flv_textbox *tb, flv_visual_line *lines, int
+									  count, int x, int y)
 {
 	if (y < 0) y = 0;
 	if (y >= count) y = count - 1;
@@ -118,11 +181,16 @@ static void textbox_set_cursor_visual(flv_textbox *tb, flv_visual_line *lines, i
 /*
  * textbox_measure - Helper to calculate lines, max width, and scrollbar presence.
  *
- * This encapsulates the iterative process of adding scrollbars,
- * which reduces the viewport size, which might cause more wrapping
- * and require more scrollbars. It prevents the "cascade effect".
+ * This encapsulates the iterative process of adding scrollbars.
+ * Adding a scrollbar reduces the viewport size, which might cause more
+ * wrapping, which might require another scrollbar (the "cascade effect").
+ *
+ * Since there are only 4 possible states (no bars, H-bar, V-bar, both),
+ * looping 3 times is guaranteed to reach a fixed point.
  */
-static flv_visual_line *textbox_measure(const flv_textbox *tb, int view_w, int view_h, int *out_count, int *out_max_w, int *out_text_w, int *out_text_h, int *out_has_hbar, int *out_has_vbar)
+static flv_visual_line *textbox_measure(const flv_textbox *tb, int view_w, int view_h,
+										int *out_count, int *out_max_w, int *out_text_w,
+										int *out_text_h, int *out_has_hbar, int *out_has_vbar)
 {
 	int count = 0;
 	int max_line_w = 0;
@@ -138,11 +206,27 @@ static flv_visual_line *textbox_measure(const flv_textbox *tb, int view_w, int v
 	{
 		int old_h = has_hbar, old_v = has_vbar;
 
-		if ((tb->flags & FLV_TEXTBOX_VSCROLL) && (count > text_h)) has_vbar = 1;
-		if ((tb->flags & FLV_TEXTBOX_HSCROLL) && (!(tb->flags & (FLV_TEXTBOX_WORD_WRAP | FLV_TEXTBOX_LINE_WRAP | FLV_TEXTBOX_SINGLE_LINE))) && (max_line_w > text_w)) has_hbar = 1;
+		/* Check if vertical scrollbar is needed */
+		if ((tb->flags & FLV_TEXTBOX_VSCROLL) && (count > text_h))
+		{
+			has_vbar = 1;
+		}
 
-		if (has_hbar == old_h && has_vbar == old_v) break;
+		/* Check if horizontal scrollbar is needed (only if no wrapping) */
+		if ((tb->flags & FLV_TEXTBOX_HSCROLL) &&
+			(!(tb->flags & (FLV_TEXTBOX_WORD_WRAP | FLV_TEXTBOX_LINE_WRAP | FLV_TEXTBOX_SINGLE_LINE))) &&
+			(max_line_w > text_w))
+		{
+			has_hbar = 1;
+		}
 
+		/* If no changes were made, we've reached the final state */
+		if (has_hbar == old_h && has_vbar == old_v)
+		{
+			break;
+		}
+
+		/* Recalculate text area dimensions based on scrollbar presence */
 		text_w = view_w - (has_vbar ? 1 : 0);
 		text_h = view_h - (has_hbar ? 1 : 0);
 
@@ -160,6 +244,13 @@ static flv_visual_line *textbox_measure(const flv_textbox *tb, int view_w, int v
 	return lines;
 }
 
+/*
+ * textbox_ensure_visible - Adjust scroll offsets to keep the cursor on screen.
+ *
+ * If the cursor is above or below the viewport, scroll_y is adjusted.
+ * Similarly, if the cursor is left or right of the viewport, scroll_x
+ * is adjusted.
+ */
 static void textbox_ensure_visible(flv_textbox *tb, int view_w, int view_h)
 {
 	int count = 0, max_line_w = 0, text_w = 0, text_h = 0;
@@ -169,24 +260,45 @@ static void textbox_ensure_visible(flv_textbox *tb, int view_w, int view_h)
 	int cx, cy;
 	textbox_get_cursor_visual(tb, lines, count, &cx, &cy);
 
-	if (cy < tb->scroll_y) tb->scroll_y = cy;
-	else if (cy >= tb->scroll_y + text_h) tb->scroll_y = cy - text_h + 1;
+	/* Vertical visibility */
+	if (cy < tb->scroll_y)
+	{
+		tb->scroll_y = cy;
+	}
+	else if (cy >= tb->scroll_y + text_h)
+	{
+		tb->scroll_y = cy - text_h + 1;
+	}
 
 	if (tb->scroll_y < 0) tb->scroll_y = 0;
 	int max_scroll_y = count - text_h;
 	if (max_scroll_y < 0) max_scroll_y = 0;
 	if (tb->scroll_y > max_scroll_y) tb->scroll_y = max_scroll_y;
 
+	/* Horizontal visibility (only relevant if not wrapping) */
 	if (!(tb->flags & (FLV_TEXTBOX_WORD_WRAP | FLV_TEXTBOX_LINE_WRAP)))
 	{
-		if (cx < tb->scroll_x) tb->scroll_x = cx;
-		else if (cx >= tb->scroll_x + text_w) tb->scroll_x = cx - text_w + 1;
+		if (cx < tb->scroll_x)
+		{
+			tb->scroll_x = cx;
+		}
+		else if (cx >= tb->scroll_x + text_w)
+		{
+			tb->scroll_x = cx - text_w + 1;
+		}
 		if (tb->scroll_x < 0) tb->scroll_x = 0;
 	}
 
 	free(lines);
 }
 
+/* ------------------------------------------------------------------ */
+/*  Widget vtable                                                      */
+/* ------------------------------------------------------------------ */
+
+/*
+ * textbox_draw - Render the textbox, its borders, text, and scrollbars.
+ */
 static void textbox_draw(flv_widget *base, flv_canvas *c)
 {
 	flv_textbox *tb = (flv_textbox *)base;
@@ -198,8 +310,11 @@ static void textbox_draw(flv_widget *base, flv_canvas *c)
 	int pad_x = state->border.enabled ? 1 : 0;
 	int pad_y = state->border.enabled ? 1 : 0;
 	flv_rect inner_r = flv_rect_make(r.x + pad_x, r.y + pad_y, r.w - 2 * pad_x, r.h - 2 * pad_y);
+
+	/* Fill only the inner area to prevent the background color from bleeding into the border */
 	flv_canvas_fill(c, inner_r, ' ', state->bg);
 
+	/* Draw the border */
 	if (state->border.enabled && r.w > 2 && r.h > 2)
 	{
 		flv_canvas_put(c, r.x,           r.y,           state->border.tl, state->border_color);
@@ -220,19 +335,27 @@ static void textbox_draw(flv_widget *base, flv_canvas *c)
 	flv_visual_line *lines = textbox_measure(tb, view_w, view_h, &count, &max_line_w, &text_w, &text_h, &has_hbar, &has_vbar);
 	if (!lines) return;
 
+	/* Set up clipping to prevent text from drawing over the scrollbars or borders */
 	flv_rect old_rect = flv_canvas_rect(c);
 	flv_rect clip_rect = flv_rect_make(r.x + pad_x, r.y + pad_y, text_w, text_h);
 	flv_canvas_set_rect(c, flv_rect_intersect(old_rect, clip_rect));
 
+	/* Vertical centering logic */
 	int start_y = 0;
 	if ((tb->flags & FLV_TEXTBOX_VERTICAL_CENTER) && count < text_h)
+	{
 		start_y = (text_h - count) / 2;
+	}
 
 	int cx_v = -1, cy_v = -1;
-	if (base->focused) textbox_get_cursor_visual(tb, lines, count, &cx_v, &cy_v);
+	if (base->focused)
+	{
+		textbox_get_cursor_visual(tb, lines, count, &cx_v, &cy_v);
+	}
 
 	flv_style text_style = flv_style_make(state->bg.fg, state->bg.bg, 0);
 
+	/* Draw the text and the caret */
 	for (int i = 0; i < text_h - start_y; i++)
 	{
 		int line_idx = tb->scroll_y + i;
@@ -246,7 +369,12 @@ static void textbox_draw(flv_widget *base, flv_canvas *c)
 		for (int j = 0; j < vl->len; j++)
 		{
 			int char_x = j - tb->scroll_x;
-			if (draw_cx >= 0 && char_x >= draw_cx) char_x++;
+
+			/* Shift characters right if they are on or after the caret to make room */
+			if (draw_cx >= 0 && char_x >= draw_cx)
+			{
+				char_x++;
+			}
 
 			if (char_x < 0 || char_x >= text_w) continue;
 
@@ -254,22 +382,30 @@ static void textbox_draw(flv_widget *base, flv_canvas *c)
 			flv_canvas_put(c, r.x + pad_x + char_x, draw_y, (unsigned char)ch, text_style);
 		}
 
+		/* Draw the caret */
 		if (draw_cx >= 0 && draw_cx < text_w)
+		{
 			flv_canvas_put(c, r.x + pad_x + draw_cx, draw_y, tb->caret_char, text_style);
+		}
 	}
+
+	/* Restore original clipping before drawing scrollbars */
 	flv_canvas_set_rect(c, old_rect);
 
 	if (has_vbar)
 	{
-		/* FIX: The vertical scrollbar takes an extra row if there's a horizontal one,
-		 * filling the bottom-right corner completely. */
+		/*
+		 * If both scrollbars are present, the vertical scrollbar extends
+		 * one row down to fill the bottom-right corner.
+		 */
 		tb->vscroll->base.rect = flv_rect_make(r.x + pad_x + text_w, r.y + pad_y, 1, text_h + (has_hbar ? 1 : 0));
 		flv_scrollbar_set_state(tb->vscroll, count, text_h, tb->scroll_y);
 		flv_widget_draw((flv_widget *)tb->vscroll, c);
 	}
+
 	if (has_hbar)
 	{
-		/* Horizontal scrollbar takes only text_w width, stopping before the vertical scrollbar */
+		/* Horizontal scrollbar stops before the vertical scrollbar column */
 		tb->hscroll->base.rect = flv_rect_make(r.x + pad_x, r.y + pad_y + text_h, text_w, 1);
 		flv_scrollbar_set_state(tb->hscroll, max_line_w, text_w, tb->scroll_x);
 		flv_widget_draw((flv_widget *)tb->hscroll, c);
@@ -278,18 +414,22 @@ static void textbox_draw(flv_widget *base, flv_canvas *c)
 	free(lines);
 }
 
+/*
+ * textbox_handle_key - Process keyboard input for cursor movement,
+ *                      deletion, and insertion.
+ */
 static int textbox_handle_key(flv_widget *base, int key)
 {
 	flv_textbox *tb = (flv_textbox *)base;
 	if (!tb->base.enabled || !tb->base.focused) return 0;
 
 	/*
-	 * FIX: Se ignoran Page Up/Down en modo SINGLE_LINE.
-	 * También se ignoran Up/Down y Enter.
+	 * Ignore navigation keys that don't make sense in single-line mode.
 	 */
 	if (tb->flags & FLV_TEXTBOX_SINGLE_LINE)
 	{
-		if (key == 0403 || key == 0402 || key == 0523 || key == 0522 || key == '\n') return 1;
+		if (key == 0403 || key == 0402 || key == 0523 || key == 0522 || key == '\n')
+			return 1;
 	}
 
 	int pad_x = tb->base.theme.focused.border.enabled ? 1 : 0;
@@ -299,8 +439,8 @@ static int textbox_handle_key(flv_widget *base, int key)
 	if (view_w <= 0 || view_h <= 0) return 0;
 
 	/*
-	 * FIX: Usamos textbox_measure para obtener el text_h real
-	 * (descontando el espacio de los scrollbars si están presentes)
+	 * Use textbox_measure to get the actual text dimensions (text_h)
+	 * accounting for the presence of scrollbars.
 	 */
 	int count = 0, max_line_w = 0, text_w = 0, text_h = 0;
 	flv_visual_line *lines = textbox_measure(tb, view_w, view_h, &count, &max_line_w, &text_w, &text_h, NULL, NULL);
@@ -309,42 +449,68 @@ static int textbox_handle_key(flv_widget *base, int key)
 	int cx, cy;
 	textbox_get_cursor_visual(tb, lines, count, &cx, &cy);
 
-	/* Up */
+	/* Up Arrow */
 	if (key == 0403)
 	{
-		if (cy > 0) { cy--; textbox_set_cursor_visual(tb, lines, count, cx, cy); }
-		free(lines); textbox_ensure_visible(tb, view_w, view_h); return 1;
+		if (cy > 0)
+		{
+			cy--;
+			textbox_set_cursor_visual(tb, lines, count, cx, cy);
+		}
+		free(lines);
+		textbox_ensure_visible(tb, view_w, view_h);
+		return 1;
 	}
-	/* Down */
+
+	/* Down Arrow */
 	if (key == 0402)
 	{
-		if (cy < count - 1) { cy++; textbox_set_cursor_visual(tb, lines, count, cx, cy); }
-		free(lines); textbox_ensure_visible(tb, view_w, view_h); return 1;
+		if (cy < count - 1)
+		{
+			cy++;
+			textbox_set_cursor_visual(tb, lines, count, cx, cy);
+		}
+		free(lines);
+		textbox_ensure_visible(tb, view_w, view_h);
+		return 1;
 	}
-	/* Left */
+
+	/* Left Arrow */
 	if (key == 0404)
 	{
 		if (tb->cursor_pos > 0) tb->cursor_pos--;
-		free(lines); textbox_ensure_visible(tb, view_w, view_h); return 1;
+		free(lines);
+		textbox_ensure_visible(tb, view_w, view_h);
+		return 1;
 	}
-	/* Right */
+
+	/* Right Arrow */
 	if (key == 0405)
 	{
 		if (tb->cursor_pos < tb->len) tb->cursor_pos++;
-		free(lines); textbox_ensure_visible(tb, view_w, view_h); return 1;
+		free(lines);
+		textbox_ensure_visible(tb, view_w, view_h);
+		return 1;
 	}
+
 	/* Home */
 	if (key == 0406)
 	{
 		tb->cursor_pos = lines[cy].start;
-		free(lines); textbox_ensure_visible(tb, view_w, view_h); return 1;
+		free(lines);
+		textbox_ensure_visible(tb, view_w, view_h);
+		return 1;
 	}
+
 	/* End */
 	if (key == 0550)
 	{
 		tb->cursor_pos = lines[cy].start + lines[cy].len;
-		free(lines); textbox_ensure_visible(tb, view_w, view_h); return 1;
+		free(lines);
+		textbox_ensure_visible(tb, view_w, view_h);
+		return 1;
 	}
+
 	/* Page Up */
 	if (key == 0523)
 	{
@@ -352,8 +518,11 @@ static int textbox_handle_key(flv_widget *base, int key)
 		if (new_cy < 0) new_cy = 0;
 		if (cx > lines[new_cy].len) cx = lines[new_cy].len;
 		tb->cursor_pos = lines[new_cy].start + cx;
-		free(lines); textbox_ensure_visible(tb, view_w, view_h); return 1;
+		free(lines);
+		textbox_ensure_visible(tb, view_w, view_h);
+		return 1;
 	}
+
 	/* Page Down */
 	if (key == 0522)
 	{
@@ -361,7 +530,9 @@ static int textbox_handle_key(flv_widget *base, int key)
 		if (new_cy >= count) new_cy = count - 1;
 		if (cx > lines[new_cy].len) cx = lines[new_cy].len;
 		tb->cursor_pos = lines[new_cy].start + cx;
-		free(lines); textbox_ensure_visible(tb, view_w, view_h); return 1;
+		free(lines);
+		textbox_ensure_visible(tb, view_w, view_h);
+		return 1;
 	}
 
 	free(lines);
@@ -372,7 +543,8 @@ static int textbox_handle_key(flv_widget *base, int key)
 		if (tb->cursor_pos > 0)
 		{
 			memmove(&tb->buffer[tb->cursor_pos - 1], &tb->buffer[tb->cursor_pos], tb->len - tb->cursor_pos + 1);
-			tb->cursor_pos--; tb->len--;
+			tb->cursor_pos--;
+			tb->len--;
 			textbox_ensure_visible(tb, view_w, view_h);
 		}
 		return 1;
@@ -381,18 +553,23 @@ static int textbox_handle_key(flv_widget *base, int key)
 	/* Printable characters & Enter */
 	if (key == '\n' || (key >= 32 && key <= 126))
 	{
-		if (key == '\n' && (tb->flags & FLV_TEXTBOX_SINGLE_LINE)) return 1;
+		if (key == '\n' && (tb->flags & FLV_TEXTBOX_SINGLE_LINE))
+			return 1;
 
 		if (tb->len + 1 >= tb->cap)
 		{
 			int new_cap = tb->cap ? tb->cap * 2 : 64;
 			char *tmp = realloc(tb->buffer, new_cap);
 			if (!tmp) return 0;
-			tb->buffer = tmp; tb->cap = new_cap;
+			tb->buffer = tmp;
+			tb->cap = new_cap;
 		}
+
+		/* Shift the buffer tail to make room for the new character */
 		memmove(&tb->buffer[tb->cursor_pos + 1], &tb->buffer[tb->cursor_pos], tb->len - tb->cursor_pos + 1);
 		tb->buffer[tb->cursor_pos] = (char)key;
-		tb->cursor_pos++; tb->len++;
+		tb->cursor_pos++;
+		tb->len++;
 		textbox_ensure_visible(tb, view_w, view_h);
 		return 1;
 	}
@@ -400,6 +577,9 @@ static int textbox_handle_key(flv_widget *base, int key)
 	return 0;
 }
 
+/*
+ * textbox_handle_mouse - Process mouse input.
+ */
 static int textbox_handle_mouse(flv_widget *base, flv_mouse_event ev, int x, int y)
 {
 	flv_textbox *tb = (flv_textbox *)base;
@@ -416,42 +596,59 @@ static int textbox_handle_mouse(flv_widget *base, flv_mouse_event ev, int x, int
 	flv_visual_line *lines = textbox_measure(tb, view_w, view_h, &count, &max_line_w, &text_w, &text_h, NULL, NULL);
 	if (!lines) return 0;
 
+	/* Forward events to scrollbars first */
 	if (tb->vscroll && tb->vscroll->base.rect.w > 0)
-		if (flv_widget_handle_mouse((flv_widget *)tb->vscroll, ev, x, y)) { free(lines); return 1; }
-
-		if (tb->hscroll && tb->hscroll->base.rect.h > 0)
-			if (flv_widget_handle_mouse((flv_widget *)tb->hscroll, ev, x, y)) { free(lines); return 1; }
-
-			if (ev == FLV_MOUSE_EVENT_MOVE)
-			{
-				int old = base->hovered;
-				base->hovered = flv_rect_contains(base->rect, x, y);
-				free(lines);
-				return (old != base->hovered);
-			}
-
-			if (ev == FLV_MOUSE_EVENT_CLICK)
-			{
-				int click_x = x - (tb->base.rect.x + pad_x);
-				int click_y = y - (tb->base.rect.y + pad_y);
-				if (click_x >= 0 && click_x < text_w && click_y >= 0 && click_y < text_h)
-				{
-					int line_idx = tb->scroll_y + click_y;
-					if (line_idx < count)
-					{
-						int char_x = click_x + tb->scroll_x;
-						textbox_set_cursor_visual(tb, lines, count, char_x, line_idx);
-						textbox_ensure_visible(tb, view_w, view_h);
-						free(lines);
-						return 1;
-					}
-				}
-			}
-
+	{
+		if (flv_widget_handle_mouse((flv_widget *)tb->vscroll, ev, x, y))
+		{
 			free(lines);
-			return 0;
+			return 1;
+		}
+	}
+
+	if (tb->hscroll && tb->hscroll->base.rect.h > 0)
+	{
+		if (flv_widget_handle_mouse((flv_widget *)tb->hscroll, ev, x, y))
+		{
+			free(lines);
+			return 1;
+		}
+	}
+
+	if (ev == FLV_MOUSE_EVENT_MOVE)
+	{
+		int old = base->hovered;
+		base->hovered = flv_rect_contains(base->rect, x, y);
+		free(lines);
+		return (old != base->hovered);
+	}
+
+	if (ev == FLV_MOUSE_EVENT_CLICK)
+	{
+		int click_x = x - (tb->base.rect.x + pad_x);
+		int click_y = y - (tb->base.rect.y + pad_y);
+
+		if (click_x >= 0 && click_x < text_w && click_y >= 0 && click_y < text_h)
+		{
+			int line_idx = tb->scroll_y + click_y;
+			if (line_idx < count)
+			{
+				int char_x = click_x + tb->scroll_x;
+				textbox_set_cursor_visual(tb, lines, count, char_x, line_idx);
+				textbox_ensure_visible(tb, view_w, view_h);
+				free(lines);
+				return 1;
+			}
+		}
+	}
+
+	free(lines);
+	return 0;
 }
 
+/*
+ * textbox_destroy - Free the textbox and its owned resources.
+ */
 static void textbox_destroy(flv_widget *base)
 {
 	flv_textbox *tb = (flv_textbox *)base;
@@ -460,6 +657,10 @@ static void textbox_destroy(flv_widget *base)
 	free(tb->buffer);
 	free(tb);
 }
+
+/* ------------------------------------------------------------------ */
+/*  Public API                                                         */
+/* ------------------------------------------------------------------ */
 
 flv_textbox *flv_textbox_new(int width, int height, int flags)
 {
@@ -476,12 +677,20 @@ flv_textbox *flv_textbox_new(int width, int height, int flags)
 	tb->caret_char = '|';
 	tb->cap = 64;
 	tb->buffer = calloc(1, tb->cap);
-	if (!tb->buffer) { free(tb); return NULL; }
+	if (!tb->buffer)
+	{
+		free(tb);
+		return NULL;
+	}
 
 	if (flags & FLV_TEXTBOX_HSCROLL)
+	{
 		tb->hscroll = flv_scrollbar_new(FLV_SCROLLBAR_HORIZONTAL, on_hscroll_change, tb);
+	}
 	if (flags & FLV_TEXTBOX_VSCROLL)
+	{
 		tb->vscroll = flv_scrollbar_new(FLV_SCROLLBAR_VERTICAL, on_vscroll_change, tb);
+	}
 
 	tb->base.theme.normal.border = flv_border_single();
 	tb->base.theme.normal.bg = flv_style_make(FLV_COLOR_DEFAULT, FLV_COLOR_DEFAULT, 0);
@@ -502,37 +711,50 @@ void flv_textbox_set_text(flv_textbox *tb, const char *text)
 {
 	if (!tb || !text) return;
 	size_t n = strlen(text);
+
 	if (n + 1 > (size_t)tb->cap)
 	{
 		char *tmp = realloc(tb->buffer, n + 1);
 		if (!tmp) return;
-		tb->buffer = tmp; tb->cap = (int)(n + 1);
+		tb->buffer = tmp;
+		tb->cap = (int)(n + 1);
 	}
+
 	memcpy(tb->buffer, text, n + 1);
 	tb->len = (int)n;
 	tb->cursor_pos = (int)n;
-	tb->scroll_x = 0; tb->scroll_y = 0;
+	tb->scroll_x = 0;
+	tb->scroll_y = 0;
 
 	int pad_x = tb->base.theme.normal.border.enabled ? 1 : 0;
 	int pad_y = tb->base.theme.normal.border.enabled ? 1 : 0;
 	textbox_ensure_visible(tb, tb->base.rect.w - 2 * pad_x, tb->base.rect.h - 2 * pad_y);
 }
 
-const char *flv_textbox_get_text(const flv_textbox *tb) { return tb ? tb->buffer : NULL; }
+const char *flv_textbox_get_text(const flv_textbox *tb)
+{
+	return tb ? tb->buffer : NULL;
+}
 
 void flv_textbox_set_flags(flv_textbox *tb, int flags)
 {
 	if (!tb) return;
 	tb->flags = flags;
+
 	if ((flags & FLV_TEXTBOX_HSCROLL) && !tb->hscroll)
+	{
 		tb->hscroll = flv_scrollbar_new(FLV_SCROLLBAR_HORIZONTAL, on_hscroll_change, tb);
+	}
 	if (!(flags & FLV_TEXTBOX_HSCROLL) && tb->hscroll)
 	{
 		flv_widget_destroy((flv_widget *)tb->hscroll);
 		tb->hscroll = NULL;
 	}
+
 	if ((flags & FLV_TEXTBOX_VSCROLL) && !tb->vscroll)
+	{
 		tb->vscroll = flv_scrollbar_new(FLV_SCROLLBAR_VERTICAL, on_vscroll_change, tb);
+	}
 	if (!(flags & FLV_TEXTBOX_VSCROLL) && tb->vscroll)
 	{
 		flv_widget_destroy((flv_widget *)tb->vscroll);

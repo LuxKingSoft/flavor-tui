@@ -7,10 +7,10 @@
 /*
  * widget/textbox.h - Generic, highly configurable text input.
  *
- * The textbox supports multiple wrapping modes and optional scrollbars.
- * It can be used as a single-line input (no wrap, no scrollbars), a
- * multi-line editor (word wrap, vertical scrollbar), or a code editor
- * (no wrap, both scrollbars).
+ * The textbox supports multiple wrapping modes, optional scrollbars,
+ * and single-line restrictions. It can be used as a single-line input
+ * (no wrap, no scrollbars), a multi-line editor (word wrap, vertical
+ * scrollbar), or a code editor (no wrap, both scrollbars).
  *
  * Wrapping modes (mutually exclusive):
  *   - FLV_TEXTBOX_WORD_WRAP: Breaks lines at the last space before the edge.
@@ -19,74 +19,103 @@
  *     horizontal scrollbar (if enabled) appears.
  *
  * Scrollbar flags (can be combined with bitwise OR):
- *   - FLV_TEXTBOX_HSCROLL: Show a horizontal scrollbar if the text exceeds the width.
- *   - FLV_TEXTBOX_VSCROLL: Show a vertical scrollbar if the lines exceed the height.
+ *   - FLV_TEXTBOX_HSCROLL: Show a horizontal scrollbar if text exceeds width.
+ *   - FLV_TEXTBOX_VSCROLL: Show a vertical scrollbar if lines exceed height.
  *
- * If a scrollbar is disabled, the user can still navigate the hidden
- * text using the arrow keys, which auto-scrolls the view without
- * displaying a visual scrollbar.
+ * If a scrollbar is disabled via flags, the user can still navigate the
+ * hidden text using the arrow keys. The widget will auto-scroll the view
+ * internally without displaying a visual scrollbar.
  */
 
+/*
+ * flv_textbox_flags - Configuration flags for the textbox.
+ */
 typedef enum {
-	FLV_TEXTBOX_WORD_WRAP        = 1 << 0,
-	FLV_TEXTBOX_LINE_WRAP        = 1 << 1,
-	FLV_TEXTBOX_HSCROLL          = 1 << 2,
-	FLV_TEXTBOX_VSCROLL          = 1 << 3,
-	FLV_TEXTBOX_SINGLE_LINE      = 1 << 4,  /* Forces single-line behavior
-											   ( no Enter, no Up/Down)       */
-	FLV_TEXTBOX_VERTICAL_CENTER  = 1 << 5   /* Centers text vertically (for
-											   1-line inputs)                 */
+	FLV_TEXTBOX_WORD_WRAP        = 1 << 0,  /* Break lines at word boundaries */
+	FLV_TEXTBOX_LINE_WRAP        = 1 << 1,  /* Break lines at the exact edge   */
+	FLV_TEXTBOX_HSCROLL          = 1 << 2,  /* Enable horizontal scrollbar     */
+	FLV_TEXTBOX_VSCROLL          = 1 << 3,  /* Enable vertical scrollbar       */
+	FLV_TEXTBOX_SINGLE_LINE      = 1 << 4,  /* Forces single-line behavior:
+	ignores Enter, Up, and Down     */
+	FLV_TEXTBOX_VERTICAL_CENTER  = 1 << 5   /* Centers text vertically within
+	the viewport (useful for inputs
+	with a height > 1)              */
 } flv_textbox_flags;
 
+/*
+ * flv_textbox - The textbox widget structure.
+ */
 typedef struct flv_textbox {
 	flv_widget base;
 
-	/* --- Text buffer ------------------------------------------------- */
-	char      *buffer;          /* owned; NUL-terminated                 */
-	int        len;             /* length in bytes, excluding NUL        */
-	int        cap;             /* allocated capacity                    */
+	/* --- Text buffer ---------------------------------------------------   */
+	char      *buffer;          /* Owned, NUL-terminated byte buffer         */
+	int        len;             /* Current length in bytes (excluding NUL)   */
+	int        cap;             /* Total allocated capacity in bytes         */
 
-	/* --- Cursor and scrolling ---------------------------------------- */
-	int        cursor_pos;      /* byte offset from start of buffer      */
-	int        scroll_x;        /* horizontal scroll offset (columns)    */
-	int        scroll_y;        /* vertical scroll offset (visual lines) */
+	/* --- Cursor and scrolling ------------------------------------------   */
+	int        cursor_pos;      /* Byte offset from the start of the buffer  */
+	int        scroll_x;        /* Horizontal scroll offset (in columns)     */
+	int        scroll_y;        /* Vertical scroll offset (in visual lines)  */
 
-	/* --- Configuration ----------------------------------------------- */
-	int        flags;
-	unsigned   caret_char;      /* Character used for the cursor, e.g., '_' or '|' */
+	/* --- Configuration -------------------------------------------------   */
+	int        flags;           /* Bitwise OR of flv_textbox_flags           */
+	unsigned   caret_char;      /* Character used for the cursor (e.g., '|') */
 
-	/* --- Scrollbars -------------------------------------------------- */
-	flv_scrollbar *hscroll;
-	flv_scrollbar *vscroll;
+	/* --- Scrollbars ----------------------------------------------------   */
+	flv_scrollbar *hscroll;     /* Owned horizontal scrollbar (or NULL)      */
+	flv_scrollbar *vscroll;     /* Owned vertical scrollbar (or NULL)        */
 
 } flv_textbox;
 
 /*
- * flv_textbox_new - Allocate a textbox with the given dimensions and flags.
- * Returns NULL on OOM.
+ * flv_textbox_new - Allocate and initialize a textbox.
+ *
+ * Allocates the initial 64-byte text buffer, sets up the widget vtable,
+ * and creates the necessary scrollbars based on the provided flags.
+ * The default caret character is '|'.
+ *
+ * `width` : The initial width of the widget in cells.
+ * `height`: The initial height of the widget in cells.
+ * `flags` : A bitwise OR of flv_textbox_flags to configure behavior.
+ *
+ * Returns a pointer to the new textbox, or NULL on allocation failure.
  */
 flv_textbox *flv_textbox_new(int width, int height, int flags);
 
 /*
  * flv_textbox_set_text - Replace the buffer contents.
- * The cursor moves to the end of the new text. The string is copied.
+ *
+ * The provided string is copied into the internal buffer. The cursor
+ * is moved to the end of the new text, and scroll offsets are reset.
+ * The widget automatically recalculates visibility based on the new content.
  */
 void flv_textbox_set_text(flv_textbox *tb, const char *text);
 
 /*
- * flv_textbox_get_text - Return the current text.
- * The pointer belongs to the textbox; do not free it. It remains valid
- * until the next mutation.
+ * flv_textbox_get_text - Return a pointer to the current text buffer.
+ *
+ * The pointer belongs to the textbox and must NOT be freed by the caller.
+ * It remains valid until the next mutation (set_text, key input) occurs.
+ * Returns NULL if the textbox is NULL.
  */
 const char *flv_textbox_get_text(const flv_textbox *tb);
 
 /*
  * flv_textbox_set_flags - Change the wrapping and scrolling behavior at runtime.
+ *
+ * This function dynamically reconfigures the textbox. If horizontal or
+ * vertical scrolling is enabled or disabled, the corresponding scrollbar
+ * widgets are automatically allocated or destroyed to match.
  */
 void flv_textbox_set_flags(flv_textbox *tb, int flags);
 
 /*
- * flv_textbox_set_caret - Change the cursor character (position indicator character).
+ * flv_textbox_set_caret - Change the cursor character.
+ *
+ * The caret character is drawn at the cursor position to indicate where
+ * the next character will be inserted. It is visually inserted before
+ * the character currently under the cursor, rather than replacing it.
  */
 void flv_textbox_set_caret(flv_textbox *tb, unsigned caret);
 
