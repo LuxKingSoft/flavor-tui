@@ -20,7 +20,7 @@ set(FLV_SOURCES
     source/widget/list.c
     source/widget/layout.c
     source/widget/scrollbar.c
-    source/widget/inputarea.c
+    source/widget/textbox.c
     source/widget/button.c
     source/widget/form.c
 )
