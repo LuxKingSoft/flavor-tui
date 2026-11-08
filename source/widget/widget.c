@@ -24,6 +24,12 @@
  */
 static flv_widget *g_mouse_capture = NULL;
 
+/* Default key configuration */
+flv_keybindings flv_global_keys = {
+	.focus_next = '\t',
+	.focus_prev = 0401 /* Shift-Tab */
+};
+
 /*
  * flv_widget_mouse_capture - Return the widget currently capturing
  *                            mouse events, or NULL if none.
