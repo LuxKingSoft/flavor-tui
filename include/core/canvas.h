@@ -34,9 +34,31 @@
 typedef struct flv_canvas flv_canvas;
 
 /*
+ * flv_canvas_new - Allocate a new canvas with the given dimensions.
+ *
+ * This is the public way to create a drawing surface. The user should
+ * obtain the dimensions from flv_get_size() and pass them here.
+ */
+flv_canvas *flv_canvas_new(int width, int height);
+
+/*
+ * flv_canvas_free - Release a canvas created with flv_canvas_new().
+ */
+void flv_canvas_free(flv_canvas *c);
+
+/*
  * flv_canvas_rect - Return the area of this canvas, in screen cells.
  */
 flv_rect flv_canvas_rect(const flv_canvas *c);
+
+/*
+ * flv_canvas_set_rect - Temporarily change the canvas clip rect.
+ *
+ * Useful for clipping children to a scroll viewport or a layout slot.
+ * The caller must save the previous rect with flv_canvas_rect() and
+ * restore it with flv_canvas_set_rect() after drawing.
+ */
+void flv_canvas_set_rect(flv_canvas *c, flv_rect r);
 
 /*
  * flv_canvas_put - Write a single codepoint at (x, y) with style `s`.
@@ -83,14 +105,8 @@ void flv_canvas_vline(flv_canvas *c, int x, int y, int len,
 					  unsigned codepoint, flv_style s);
 
 /*
- * flv_canvas_set_rect - Temporarily change the canvas clip rect.
- *
- * Useful for clipping children to a scroll viewport or a layout slot.
- * The caller must save the previous rect with flv_canvas_rect() and
- * restore it with flv_canvas_set_rect() after drawing.
+ * flv_canvas_free - Release a canvas created with flv_canvas_new().
  */
-void flv_canvas_set_rect(flv_canvas *c, flv_rect r);
-
 void flv_canvas_free(flv_canvas *c);
 
 #endif /* FLAVOR_CANVAS_H */
