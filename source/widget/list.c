@@ -330,8 +330,8 @@ flv_list *flv_list_new(void)
 										  on_scrollbar_change, l);
 
 	l->item_style     = flv_style_default();
-	l->cursor_style   = flv_style_make(FLV_COLOR_DEFAULT, 4, FLV_ATTR_BOLD);
-	l->selected_style = flv_style_make(FLV_COLOR_DEFAULT, 2, FLV_ATTR_BOLD);
+	l->cursor_style   = flv_style_make(15, 4, FLV_ATTR_BOLD); /* White on Blue */
+	l->selected_style = flv_style_make(15, 2, FLV_ATTR_BOLD); /* White on Green */
 
 	/* Default disabled state: normal style + DIM attribute. */
 	flv_widget_init_disabled_from_normal(&l->base);
