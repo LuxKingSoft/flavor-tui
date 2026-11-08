@@ -14,7 +14,8 @@ set(FLV_SOURCES
     source/core/error.c
     source/core/utf8.c
     source/widget/border.c
-    source/backend/backend_ncurses.c
+    source/core/canvas.c
+    source/backend/flv_backend_linux.c
     source/widget/widget.c
     source/widget/window.c
     source/widget/list.c
