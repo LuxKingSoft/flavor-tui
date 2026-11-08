@@ -4,6 +4,7 @@
 #include <stdio.h>
 
 #include "core/canvas.h"
+#include "event/event.h"
 #include "border.h"
 
 /*
@@ -56,30 +57,16 @@
  *   flv_widget_set_enabled(), which clears the focus if necessary.
  */
 
-typedef struct flv_widget flv_widget;
+/* Structure to configure navigation keys */
+typedef struct {
+	int focus_next; /* Key to move to the next element (default: '\t') */
+	int focus_prev; /* Key to move to the previous element (default: 0401, Shift-Tab) */
+} flv_keybindings;
 
-/*
- * flv_mouse_event - Event kind delivered to widgets.
- *
- * MOVE    : pointer motion. Used to update hover states.
- * CLICK   : a complete click (press + release on the same cell).
- * PRESS   : button pressed down. Needed for drag interactions.
- * RELEASE : button released. Needed to end a drag.
- *
- * Ordering guarantees:
- *   - A widget that returns 1 from a PRESS handler can expect the
- *     matching RELEASE, even if the pointer leaves its rect in
- *     between. This is what makes scrollbar drag work.
- *   - CLICK is delivered after a matching PRESS+RELEASE pair on the
- *     same cell. Widgets that handle PRESS and RELEASE usually do
- *     not need to handle CLICK as well.
- */
-typedef enum {
-	FLV_MOUSE_EVENT_CLICK,
-	FLV_MOUSE_EVENT_MOVE,
-	FLV_MOUSE_EVENT_PRESS,
-	FLV_MOUSE_EVENT_RELEASE
-} flv_mouse_event;
+/* Global variable the user can modify in their main() */
+extern flv_keybindings flv_global_keys;
+
+typedef struct flv_widget flv_widget;
 
 /*
  * flv_align - Cross-axis alignment within a layout slot.
@@ -155,6 +142,9 @@ typedef struct flv_widget_vtable {
 	int   (*handle_key)  (flv_widget *self, int key);
 	int   (*handle_mouse)(flv_widget *self, flv_mouse_event ev,
 						  int x, int y);
+	void  (*focus_first) (flv_widget *self);
+	void  (*focus_last)  (flv_widget *self);
+	void  (*focus_clear) (flv_widget *self);
 	void  (*destroy)     (flv_widget *self);
 } flv_widget_vtable;
 
@@ -189,32 +179,31 @@ struct flv_widget {
 /*
  * Mouse capture.
  *
- * El dispatcher implementa una captura implícita para que los gestos
- * de arrastre funcionen sin que cada widget tenga que defenderse de
- * sus hermanos:
+ * The dispatcher implements implicit capture so that drag gestures work without each
+ * widget having to defend itself against its siblings:
  *
- *   - Si un widget retorna 1 desde su handler de PRESS, queda como
- *     objetivo de captura.
- *   - Mientras hay captura, los eventos MOVE / RELEASE / CLICK se
- *     enrutan directamente al capturado, saltándose el árbol.
- *   - La captura se libera al entregar el RELEASE o CLICK al
- *     capturado, y también si el capturado se destruye.
+ *    - If a widget returns 1 from its PRESS handler, it becomes a capture target.
  *
- * Efecto neto: un widget que "agarra" el ratón con PRESS tiene
- * garantizado ver todos los MOVE y el RELEASE final, esté donde esté
- * el puntero. Esto es lo que hace que arrastrar el thumb de un
- * scrollbar (o un futuro slider / splitter) funcione sin parches
- * locales.
+ *    - While a capture is in progress, MOVE/RELEASE/CLICK events are routed
+ *      directly to the captured widget, bypassing the capture tree.
  *
- * Retornar 1 desde un PRESS es, por tanto, un compromiso: el widget
- * recibirá eventos hasta el RELEASE. Los widgets que solo se
- * interesan por el click inicial (una fila de lista que se selecciona
- * al pulsar) deben retornar 0 y actuar en CLICK.
+ *    - The capture is released when the RELEASE or CLICK event is delivered to the
+ *      captured widget, and also if the captured widget is destroyed.
  *
- * La captura es global al proceso y no thread-safe; ncurses tampoco
- * lo es.
+ * Net effect: a widget that "grabs" the mouse with PRESS is guaranteed to see all
+ * MOVE events and the final RELEASE, regardless of the pointer's location. This is
+ * what makes dragging the thumb of a scrollbar (or a future slider/splitter) work
+ * without local patches.
+ *
+ *
+ * Returning 1 from a PRESS event is therefore a compromise: the widget will receive
+ * events up to the RELEASE event. Widgets that are only interested in the initial
+ * click (a list row selected upon pressing) should return 0 and act on CLICK.
+ *
+ * Capture is global to the process and not thread-safe.
  */
 flv_widget *flv_widget_mouse_capture(void);
+
 void flv_widget_set_mouse_capture(flv_widget *w);
 
 /*
@@ -276,14 +265,15 @@ static inline flv_widget_state *flv_widget_get_state(flv_widget *w)
 }
 
 /*
- * flv_widget_init_disabled_from_normal - Inicializa theme.disabled a
- * partir de theme.normal con FLV_ATTR_DIM añadido al bg y al border.
+ * flv_widget_init_disabled_from_normal - Initialize theme.disabled to starting
+ * from theme.normal with FLV_ATTR_DIM appended to the background and border.
  *
- * Se llama desde el constructor de cada widget, cuando el theme por
- * defecto ya está configurado. El usuario puede luego sobrescribir
- * theme.disabled si quiere un estilo distinto (colores propios,
- * border distinto, etc.). Si más adelante cambia theme.normal, este
- * helper no sincroniza disabled automáticamente; vuelve a llamarlo.
+ * It's called from the constructor of each widget, once the default theme is
+ * configured. The user can then override theme.disabled if they want a different
+ * style (custom colors,
+ * theme.disabled si quiere un estilo distinto (colores propios, a different border,
+ * etc.). If `theme.normal` is changed later, this helper doesn't automatically
+ * synchronize `disabled`; it calls it again.
  */
 static inline void flv_widget_init_disabled_from_normal(flv_widget *w)
 {
@@ -300,10 +290,19 @@ static inline void flv_widget_set_focused(flv_widget *w, int focused)
 	focused = focused ? 1 : 0;
 	if (w->focused == focused) return;
 	w->focused = focused;
-	if (focused && w->on_focus_in)
-		w->on_focus_in(w, w->on_focus_in_user);
-	if (!focused && w->on_focus_out)
-		w->on_focus_out(w, w->on_focus_out_user);
+
+	if (focused)
+	{
+		if (w->on_focus_in) w->on_focus_in(w, w->on_focus_in_user);
+		/* If this is a container, tell it to focus its first child */
+		if (w->vt.focus_first) w->vt.focus_first(w);
+	}
+	else
+	{
+		/* Clear focus recursively */
+		if (w->vt.focus_clear) w->vt.focus_clear(w);
+		if (w->on_focus_out) w->on_focus_out(w, w->on_focus_out_user);
+	}
 }
 
 static inline void flv_widget_set_enabled(flv_widget *w, int enabled)
@@ -339,43 +338,41 @@ static inline int flv_widget_handle_mouse(flv_widget *w, flv_mouse_event ev,
 	if (!w) return 0;
 
 	flv_widget *cap = flv_widget_mouse_capture();
-	if (cap && !cap->enabled) {
+	if (cap && !cap->enabled)
+	{
 		flv_widget_set_mouse_capture(NULL);
 		cap = NULL;
 	}
 
-	if (cap && ev != FLV_MOUSE_EVENT_PRESS) {
-		int r = cap->vt.handle_mouse
-		? cap->vt.handle_mouse(cap, ev, x, y)
-		: 0;
+	if (cap && ev != FLV_MOUSE_EVENT_PRESS)
+	{
+		int r = cap->vt.handle_mouse ? cap->vt.handle_mouse(cap, ev, x, y) : 0;
 
-		if (ev == FLV_MOUSE_EVENT_CLICK &&
-			cap->on_click &&
-			flv_rect_contains(cap->rect, x, y)) {
+		if (ev == FLV_MOUSE_EVENT_CLICK && cap->on_click &&
+			flv_rect_contains(cap->rect, x, y))
+		{
 			flv_widget_emit_click(cap);
-		r = 1;
-			}
+			r = 1;
+		}
 
-			if (ev == FLV_MOUSE_EVENT_RELEASE || ev == FLV_MOUSE_EVENT_CLICK)
-				flv_widget_set_mouse_capture(NULL);
+		if (ev == FLV_MOUSE_EVENT_RELEASE || ev == FLV_MOUSE_EVENT_CLICK)
+			flv_widget_set_mouse_capture(NULL);
 		return r;
 	}
 
 	if (!w->enabled) return 0;
 
-	int r = w->vt.handle_mouse
-	? w->vt.handle_mouse(w, ev, x, y)
-	: 0;
+	int r = w->vt.handle_mouse ? w->vt.handle_mouse(w, ev, x, y) : 0;
 
-	if (ev == FLV_MOUSE_EVENT_CLICK &&
-		w->on_click &&
-		flv_rect_contains(w->rect, x, y)) {
+	if (ev == FLV_MOUSE_EVENT_CLICK && w->on_click &&
+		flv_rect_contains(w->rect, x, y))
+	{
 		flv_widget_emit_click(w);
-	r = 1;
-		}
+		r = 1;
+	}
 
-		if (ev == FLV_MOUSE_EVENT_PRESS && r && !flv_widget_mouse_capture())
-			flv_widget_set_mouse_capture(w);
+	if (ev == FLV_MOUSE_EVENT_PRESS && r && !flv_widget_mouse_capture())
+		flv_widget_set_mouse_capture(w);
 
 	return r;
 }
