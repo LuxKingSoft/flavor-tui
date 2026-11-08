@@ -121,6 +121,32 @@ static void layout_draw(flv_widget *base, flv_canvas *c)
 	}
 }
 
+static void layout_focus_first(flv_widget *base)
+{
+	flv_layout *l = (flv_layout *)base;
+	if (l->nchildren > 0) {
+		l->focused_index = 0;
+		flv_widget_set_focused(l->children[0], 1);
+	}
+}
+
+static void layout_focus_last(flv_widget *base)
+{
+	flv_layout *l = (flv_layout *)base;
+	if (l->nchildren > 0) {
+		l->focused_index = l->nchildren - 1;
+		flv_widget_set_focused(l->children[l->focused_index], 1);
+	}
+}
+
+static void layout_focus_clear(flv_widget *base)
+{
+	flv_layout *l = (flv_layout *)base;
+	if (l->focused_index >= 0 && l->focused_index < l->nchildren) {
+		flv_widget_set_focused(l->children[l->focused_index], 0);
+	}
+}
+
 /*
  * layout_handle_key - Process keyboard input.
  *
@@ -131,22 +157,52 @@ static void layout_draw(flv_widget *base, flv_canvas *c)
 static int layout_handle_key(flv_widget *base, int key)
 {
 	flv_layout *l = (flv_layout *)base;
-
 	if (!base->enabled) return 0;
 	if (l->nchildren == 0) return 0;
 
-	if (key == '\t')
+	/* Give focused child first crack */
+	if (l->focused_index >= 0 && l->focused_index < l->nchildren)
 	{
-		if (l->focused_index >= 0 && l->focused_index < l->nchildren)
-			flv_widget_set_focused(l->children[l->focused_index], 0);
+		if (flv_widget_handle_key(l->children[l->focused_index], key))
+			return 1;
+	}
 
-		l->focused_index = (l->focused_index + 1) % l->nchildren;
+	if (key == flv_global_keys.focus_next)
+	{
+		if (l->focused_index < 0)
+		{
+			l->focused_index = 0;
+			flv_widget_set_focused(l->children[0], 1);
+			return 1;
+		}
+		/* If we are at the end, let parent handle it */
+		if (l->focused_index >= l->nchildren - 1)
+			return 0;
+
+		flv_widget_set_focused(l->children[l->focused_index], 0);
+		l->focused_index++;
 		flv_widget_set_focused(l->children[l->focused_index], 1);
 		return 1;
 	}
 
-	if (l->focused_index >= 0 && l->focused_index < l->nchildren)
-		return flv_widget_handle_key(l->children[l->focused_index], key);
+	if (key == flv_global_keys.focus_prev)
+	{
+		if (l->focused_index < 0)
+		{
+			l->focused_index = l->nchildren - 1;
+			flv_widget_set_focused(l->children[l->focused_index], 1);
+			return 1;
+		}
+
+		/* If we are at the start, let parent handle it */
+		if (l->focused_index <= 0)
+			return 0;
+
+		flv_widget_set_focused(l->children[l->focused_index], 0);
+		l->focused_index--;
+		flv_widget_set_focused(l->children[l->focused_index], 1);
+		return 1;
+	}
 
 	return 0;
 }
@@ -215,6 +271,9 @@ flv_layout *flv_layout_new(flv_layout_dir dir)
 	l->base.vt.draw         = layout_draw;
 	l->base.vt.handle_key   = layout_handle_key;
 	l->base.vt.handle_mouse = layout_handle_mouse;
+	l->base.vt.focus_first  = layout_focus_first;
+	l->base.vt.focus_last   = layout_focus_last;
+	l->base.vt.focus_clear  = layout_focus_clear;
 	l->base.vt.destroy      = layout_destroy;
 
 	/* Widgets are enabled by default; calloc leaves this at 0. */
@@ -259,11 +318,11 @@ flv_error flv_layout_add(flv_layout *l, flv_widget *child)
 	}
 
 	/* The first child receives focus automatically, as documented. */
-	if (l->nchildren == 0)
+	/*if (l->nchildren == 0)
 	{
 		flv_widget_set_focused(child, 1);
 		l->focused_index = 0;
-	}
+	}*/
 
 	l->children[l->nchildren++] = child;
 	return FLV_OK;

@@ -1,4 +1,5 @@
 #include "widget/form.h"
+#include "event/keys.h"
 #include <stdlib.h>
 
 /*
@@ -85,6 +86,14 @@ static void ensure_visible(flv_form *f)
 
 	int _, r_h;
 	form_get_inner(f, &_, &_, &_, &r_h);
+
+	/*
+	 * If the form has not been given a height yet (e.g., during
+	 * initial focus propagation before the first draw), do not attempt
+	 * to calculate scrolling. Otherwise, the formula will push the scroll
+	 * down thinking the viewport is size 0.
+	 */
+	if (r_h <= 0) return;
 
 	int content_y = 0;
 	int child_h   = 0;
@@ -207,6 +216,33 @@ static void form_draw(flv_widget *base, flv_canvas *c)
 	}
 }
 
+static void form_focus_first(flv_widget *base)
+{
+	flv_form *f = (flv_form *)base;
+	if (f->nchildren > 0) {
+		f->focused_index = 0;
+		flv_widget_set_focused(f->children[0], 1);
+		ensure_visible(f);
+	}
+}
+
+static void form_focus_last(flv_widget *base)
+{
+	flv_form *f = (flv_form *)base;
+	if (f->nchildren > 0) {
+		f->focused_index = f->nchildren - 1;
+		flv_widget_set_focused(f->children[f->focused_index], 1);
+		ensure_visible(f);
+	}
+}
+
+static void form_focus_clear(flv_widget *base)
+{
+	flv_form *f = (flv_form *)base;
+	if (f->focused_index >= 0 && f->focused_index < f->nchildren) {
+		flv_widget_set_focused(f->children[f->focused_index], 0);
+	}
+}
 /*
  * form_handle_key - Process keyboard input.
  *
@@ -223,48 +259,58 @@ static int form_handle_key(flv_widget *base, int key)
 	if (!base->enabled) return 0;
 	if (f->nchildren == 0) return 0;
 
-	if (key == '\t')
+	/* Give child first crack */
+	if (f->focused_index >= 0 && f->focused_index < f->nchildren)
 	{
-		/* Guard against focused_index == -1: access to children[-1] would crash. */
-		if (f->focused_index >= 0 && f->focused_index < f->nchildren)
+		if (flv_widget_handle_key(f->children[f->focused_index], key))
+			return 1;
+	}
+
+	if (key == flv_global_keys.focus_next)
+	{
+		if (f->focused_index < 0)
 		{
-			flv_widget_set_focused(f->children[f->focused_index], 0);
+			f->focused_index = 0;
+			flv_widget_set_focused(f->children[0], 1);
+			ensure_visible(f);
+			return 1;
 		}
-		f->focused_index = (f->focused_index + 1) % f->nchildren;
+		if (f->focused_index >= f->nchildren - 1)
+			return 0;
+
+		flv_widget_set_focused(f->children[f->focused_index], 0);
+		f->focused_index++;
 		flv_widget_set_focused(f->children[f->focused_index], 1);
 		ensure_visible(f);
 		return 1;
 	}
 
-	if (key == 0401)
+	if (key == flv_global_keys.focus_prev)
 	{
-		if (f->focused_index >= 0 && f->focused_index < f->nchildren)
-		{
-			flv_widget_set_focused(f->children[f->focused_index], 0);
-		}
 		if (f->focused_index < 0)
 		{
 			f->focused_index = f->nchildren - 1;
+			flv_widget_set_focused(f->children[f->focused_index], 1);
+			ensure_visible(f);
+			return 1;
 		}
-		else
-		{
-			f->focused_index = (f->focused_index - 1 + f->nchildren) % f->nchildren;
-		}
+		if (f->focused_index <= 0)
+			return 0;
+
+		flv_widget_set_focused(f->children[f->focused_index], 0);
+		f->focused_index--;
 		flv_widget_set_focused(f->children[f->focused_index], 1);
 		ensure_visible(f);
 		return 1;
 	}
-
-	if (flv_widget_handle_key(f->children[f->focused_index], key))
-		return 1;
-
+	/* Handle scrolling if the child didn't consume the key */
 	int _, r_h;
 	form_get_inner(f, &_, &_, &_, &r_h);
 	int content_h = total_content_height(f);
 	int max_top = content_h - r_h;
 	if (max_top < 0) max_top = 0;
 
-	if (key == 0403)
+	if (key == FLV_KEY_UP) /* Up */
 	{
 		if (f->scroll_top > 0)
 		{
@@ -272,7 +318,7 @@ static int form_handle_key(flv_widget *base, int key)
 			return 1;
 		}
 	}
-	if (key == 0402)
+	if (key == FLV_KEY_DOWN) /* Down */
 	{
 		if (f->scroll_top < max_top)
 		{
@@ -280,7 +326,7 @@ static int form_handle_key(flv_widget *base, int key)
 			return 1;
 		}
 	}
-	if (key == 0523)
+	if (key == FLV_KEY_PAGE_UP) /* Page Up */
 	{
 		f->scroll_top -= r_h;
 		if (f->scroll_top < 0)
@@ -289,7 +335,7 @@ static int form_handle_key(flv_widget *base, int key)
 			return 1;
 		}
 	}
-	if (key == 0522)
+	if (key == FLV_KEY_PAGE_DOWN) /* Page Down */
 	{
 		f->scroll_top += r_h;
 		if (f->scroll_top > max_top)
@@ -298,12 +344,12 @@ static int form_handle_key(flv_widget *base, int key)
 			return 1;
 		}
 	}
-	if (key == 0406)
+	if (key == FLV_KEY_HOME) /* Home */
 	{
 		f->scroll_top = 0;
 		return 1;
 	}
-	if (key == 0550)
+	if (key == FLV_KEY_END) /* End */
 	{
 		f->scroll_top = max_top;
 		return 1;
@@ -398,6 +444,9 @@ flv_form *flv_form_new(void)
 	f->base.vt.draw         = form_draw;
 	f->base.vt.handle_key   = form_handle_key;
 	f->base.vt.handle_mouse = form_handle_mouse;
+	f->base.vt.focus_first = form_focus_first;
+	f->base.vt.focus_last  = form_focus_last;
+	f->base.vt.focus_clear = form_focus_clear;
 	f->base.vt.destroy      = form_destroy;
 
 	/* Widgets are enabled by default; calloc leaves this at 0. */
@@ -438,11 +487,11 @@ void flv_form_add(flv_form *f, flv_widget *child)
 		f->children = realloc(f->children, f->cap * sizeof(flv_widget *));
 	}
 	/* The first child receives focus automatically, as documented. */
-	if (f->nchildren == 0)
+	/*if (f->nchildren == 0)
 	{
 		flv_widget_set_focused(child, 1);
 		f->focused_index = 0;
-	}
+	}*/
 	f->children[f->nchildren++] = child;
 }
 
