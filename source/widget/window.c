@@ -275,8 +275,7 @@ static void draw_top_row(flv_window *w, flv_canvas *c)
 
 	/* Margins match the surrounding strip so gaps are invisible. */
 	flv_style margin_st = win_style(w, w->hide_top_line
-	? w->title_bar_style
-	: w->border_style);
+		? w->title_bar_style : w->border_style);
 
 	if (has_btn)
 	{
@@ -393,6 +392,32 @@ static void window_draw(flv_widget *base, flv_canvas *c)
 	flv_canvas_set_rect(c, old_rect);
 }
 
+static void window_focus_first(flv_widget *base)
+{
+	flv_window *w = (flv_window *)base;
+	if (w->nchildren > 0) {
+		w->focused_index = 0;
+		flv_widget_set_focused(w->children[0], 1);
+	}
+}
+
+static void window_focus_last(flv_widget *base)
+{
+	flv_window *w = (flv_window *)base;
+	if (w->nchildren > 0) {
+		w->focused_index = w->nchildren - 1;
+		flv_widget_set_focused(w->children[w->focused_index], 1);
+	}
+}
+
+static void window_focus_clear(flv_widget *base)
+{
+	flv_window *w = (flv_window *)base;
+	if (w->focused_index >= 0 && w->focused_index < w->nchildren) {
+		flv_widget_set_focused(w->children[w->focused_index], 0);
+	}
+}
+
 /*
  * window_handle_key - Process keyboard input.
  *
@@ -405,29 +430,35 @@ static int window_handle_key(flv_widget *base, int key)
 	flv_window *w = (flv_window *)base;
 	if (!base->enabled || w->closed) return 0;
 
-	/* Give the focused child first crack at the key. */
-	if (w->focused_index >= 0 && w->focused_index < w->nchildren)
-	{
-		if (flv_widget_handle_key(w->children[w->focused_index], key))
+	int r = 0;
+	if (w->focused_index >= 0 && w->focused_index < w->nchildren) {
+		r = flv_widget_handle_key(w->children[w->focused_index], key);
+	}
+	if (r) return 1;
+
+	if (key == flv_global_keys.focus_next) {
+		if (w->focused_index < 0) {
+			w->focused_index = 0;
+			flv_widget_set_focused(w->children[0], 1);
 			return 1;
+		}
+		/* Window is the root, so we perform wrap-around */
+		flv_widget_set_focused(w->children[w->focused_index], 0);
+		w->focused_index = (w->focused_index + 1) % w->nchildren;
+		flv_widget_set_focused(w->children[w->focused_index], 1);
+		return 1;
 	}
 
-	/*
-	 * If the child did not consume it and this is Tab, cycle focus
-	 * among direct children. Useful when the window has multiple
-	 * children and no container is managing focus.
-	 */
-	if (key == '\t')
-	{
-		if (w->nchildren > 1)
-		{
-			if (w->focused_index >= 0 && w->focused_index < w->nchildren)
-				flv_widget_set_focused(w->children[w->focused_index], 0);
-
-			w->focused_index = (w->focused_index + 1) % w->nchildren;
+	if (key == flv_global_keys.focus_prev) {
+		if (w->focused_index < 0) {
+			w->focused_index = w->nchildren - 1;
 			flv_widget_set_focused(w->children[w->focused_index], 1);
 			return 1;
 		}
+		flv_widget_set_focused(w->children[w->focused_index], 0);
+		w->focused_index = (w->focused_index - 1 + w->nchildren) % w->nchildren;
+		flv_widget_set_focused(w->children[w->focused_index], 1);
+		return 1;
 	}
 	return 0;
 }
@@ -464,6 +495,9 @@ flv_window *flv_window_new(void)
 	w->base.vt.draw         = window_draw;
 	w->base.vt.handle_key   = window_handle_key;
 	w->base.vt.handle_mouse = window_handle_mouse;
+	w->base.vt.focus_first  = window_focus_first;
+	w->base.vt.focus_last   = window_focus_last;
+	w->base.vt.focus_clear  = window_focus_clear;
 	w->base.vt.destroy      = window_destroy;
 
 	/* Widgets are enabled by default; calloc leaves this at 0. */
@@ -589,14 +623,6 @@ flv_error flv_window_add_child(flv_window *w, flv_widget *child)
 		w->children = tmp;
 		w->cap      = new_cap;
 	}
-
-	/* The first child receives focus automatically. */
-	if (w->nchildren == 0)
-	{
-		flv_widget_set_focused(child, 1);
-		w->focused_index = 0;
-	}
-
 	w->children[w->nchildren++] = child;
 	return FLV_OK;
 }
