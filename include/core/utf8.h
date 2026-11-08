@@ -47,4 +47,22 @@ int flv_utf8_strlen(const char *str);
  */
 const char *flv_utf8_skip_n(const char *str, int n);
 
+/*
+ * flv_utf8_prev - Find the start byte of the previous codepoint.
+ *
+ * Given a string and a byte offset `current_pos`, this function moves
+ * backwards over any UTF-8 continuation bytes (10xxxxxx) to find the
+ * start of the previous character. Used for moving the cursor left
+ * or handling backspace in a Unicode-aware way.
+ */
+int flv_utf8_prev(const char *str, int current_pos);
+
+/*
+ * flv_utf8_encode - Encode a Unicode codepoint into UTF-8.
+ *
+ * Writes the encoded bytes into `buf` (which must be at least 4 bytes).
+ * Returns the number of bytes written (1 to 4).
+ */
+int flv_utf8_encode(unsigned cp, char *buf);
+
 #endif /* FLAVOR_UTF8_H */

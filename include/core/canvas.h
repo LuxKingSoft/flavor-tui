@@ -91,4 +91,6 @@ void flv_canvas_vline(flv_canvas *c, int x, int y, int len,
  */
 void flv_canvas_set_rect(flv_canvas *c, flv_rect r);
 
+void flv_canvas_free(flv_canvas *c);
+
 #endif /* FLAVOR_CANVAS_H */
