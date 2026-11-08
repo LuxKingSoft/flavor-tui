@@ -1,4 +1,5 @@
 #include "widget/button.h"
+#include "event/keys.h"
 #include "core/utf8.h"       /* For flv_utf8_strlen */
 #include <stdlib.h>
 #include <string.h>
@@ -68,18 +69,31 @@ static void button_draw(flv_widget *base, flv_canvas *c)
  *
  * Only responds when the button is both enabled and focused.
  * Enter, Space, and Carriage Return trigger the click event via
- * flv_widget_emit_click, which invokes the generic on_click callback.
+ * flv_widget_emit_click. We also set `is_pressing` to provide visual
+ * feedback (simulating a mouse press).
  */
 static int button_handle_key(flv_widget *base, int key)
 {
 	flv_button *b = (flv_button *)base;
 	if (!b->base.enabled || !b->base.focused) return 0;
 
-	/* Enter, Space, or Carriage Return trigger the click. */
-	if (key == '\n' || key == '\r' || key == ' ') {
+	/* Enter (CR or LF), or Space trigger the click. */
+	if (key == FLV_KEY_ENTER || key == FLV_KEY_LINEFEED || key == FLV_KEY_SPACE)
+	{
+		/* Simulate the pressed visual state */
+		b->is_pressing = 1;
+
+		/* Fire the click callback */
 		flv_widget_emit_click(base);
+
 		return 1;
 	}
+	/*
+	 * If another key is pressed, clear the pressed state.
+	 * Since terminals don't send KEY_UP, we clear it on the next
+	 * key event as a workaround.
+	 */
+	b->is_pressing = 0;
 	return 0;
 }
 

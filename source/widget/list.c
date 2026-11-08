@@ -1,5 +1,6 @@
 #include "core/error.h"
 #include "core/utf8.h"
+#include "event/keys.h"
 #include "widget/list.h"
 #include <stdlib.h>
 #include <string.h>
@@ -184,33 +185,33 @@ static int list_handle_key(flv_widget *base, int key)
 
 	switch (key)
 	{
-		case 0403: case 'k':   /* Up */
+		case FLV_KEY_UP: case 'k':     /* Up */
 			if (l->cursor > 0) l->cursor--;
 			clamp_scroll(l);
-		return 1;
-		case 0402: case 'j':   /* Down */
+			return 1;
+		case FLV_KEY_DOWN: case 'j':   /* Down */
 			if (l->cursor + 1 < l->count) l->cursor++;
 			clamp_scroll(l);
-		return 1;
-		case 0523:             /* Page Up */
+			return 1;
+		case FLV_KEY_PAGE_UP:          /* Page Up */
 			l->cursor -= rows;
 			if (l->cursor < 0) l->cursor = 0;
 			clamp_scroll(l);
-		return 1;
-		case 0522:             /* Page Down */
+			return 1;
+		case FLV_KEY_PAGE_DOWN:        /* Page Down */
 			l->cursor += rows;
 			if (l->cursor >= l->count) l->cursor = l->count - 1;
 			clamp_scroll(l);
-		return 1;
-		case 0406:             /* Home */
+			return 1;
+		case FLV_KEY_HOME:             /* Home */
 			l->cursor = 0;
 			clamp_scroll(l);
 			return 1;
-		case 0550:             /* End */
+		case FLV_KEY_END:              /* End */
 			l->cursor = l->count - 1;
 			clamp_scroll(l);
 			return 1;
-		case '\n': case '\r':
+		case FLV_KEY_LINEFEED: case FLV_KEY_ENTER:
 			/* Enter commits the cursor position as the new selection. */
 			if (l->cursor >= 0)
 			{
