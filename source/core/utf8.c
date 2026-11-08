@@ -88,3 +88,47 @@ const char *flv_utf8_skip_n(const char *str, int n)
 	}
 	return p;
 }
+
+int flv_utf8_prev(const char *str, int current_pos)
+{
+	if (current_pos <= 0) return 0;
+
+	int i = current_pos - 1;
+	/* Move backwards while the byte is a continuation byte (10xxxxxx) */
+	while (i > 0 && (str[i] & 0xC0) == 0x80)
+	{
+		i--;
+	}
+	return i;
+}
+
+int flv_utf8_encode(unsigned cp, char *buf)
+{
+	if (cp < 0x80)
+	{
+		buf[0] = cp;
+		return 1;
+	}
+	else if (cp < 0x800)
+	{
+		buf[0] = 0xC0 | (cp >> 6);
+		buf[1] = 0x80 | (cp & 0x3F);
+		return 2;
+	}
+	else if (cp < 0x10000)
+	{
+		buf[0] = 0xE0 | (cp >> 12);
+		buf[1] = 0x80 | ((cp >> 6) & 0x3F);
+		buf[2] = 0x80 | (cp & 0x3F);
+		return 3;
+	}
+	else if (cp < 0x110000)
+	{
+		buf[0] = 0xF0 | (cp >> 18);
+		buf[1] = 0x80 | ((cp >> 12) & 0x3F);
+		buf[2] = 0x80 | ((cp >> 6) & 0x3F);
+		buf[3] = 0x80 | (cp & 0x3F);
+		return 4;
+	}
+	return 0;
+}
