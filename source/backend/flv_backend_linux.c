@@ -7,8 +7,27 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <sys/select.h>
 #include <sys/time.h>
 
+/*
+ * backend/flv_backend_linux.c - Linux terminal implementation of the flavorcurses engine.
+ *
+ * This file contains the platform-specific code to interact with the
+ * Linux terminal. It manages raw mode, input parsing (keys, mouse, UTF-8),
+ * terminal capability detection, and ANSI sequence rendering.
+ */
+
+/* --- Terminal Capability Detection --- */
+
+typedef enum {
+	FLV_COLOR_MODE_NONE,       /* No colors (e.g., dumb terminal, output redirected) */
+	FLV_COLOR_MODE_16,         /* Basic 16 ANSI colors                             */
+	FLV_COLOR_MODE_256,        /* Extended 256-color palette                       */
+	FLV_COLOR_MODE_TRUECOLOR   /* 24-bit RGB color (16.7 million colors)           */
+} flv_color_mode;
+
+static flv_color_mode g_color_mode = FLV_COLOR_MODE_256;
 static struct termios orig_termios;
 static int term_width = 80, term_height = 24;
 
@@ -18,6 +37,55 @@ static int is_pressed = 0;
 static flv_event queued_ev;
 static int queued_event = 0;
 
+/*
+ * detect_terminal_capabilities - Determines color and styling support.
+ *
+ * Uses environment variables and standard checks (NO_COLOR, TERM, COLORTERM, isatty)
+ * to gracefully degrade colors if the terminal does not support them.
+ */
+static void detect_terminal_capabilities(void)
+{
+	/* 1. If output is not a TTY (e.g., piped to a file), disable colors */
+	if (!isatty(STDOUT_FILENO))
+	{
+		g_color_mode = FLV_COLOR_MODE_NONE;
+		return;
+	}
+
+	/* 2. Respect the NO_COLOR standard (https://no-color.org/) */
+	const char *no_color = getenv("NO_COLOR");
+	if (no_color && *no_color != '\0')
+	{
+		g_color_mode = FLV_COLOR_MODE_NONE;
+		return;
+	}
+
+	/* 3. Check if the terminal is "dumb" (no escape sequences) */
+	const char *term = getenv("TERM");
+	if (term && strcmp(term, "dumb") == 0)
+	{
+		g_color_mode = FLV_COLOR_MODE_NONE;
+		return;
+	}
+
+	/* 4. Check for TrueColor (24-bit RGB) support */
+	const char *colorterm = getenv("COLORTERM");
+	if (colorterm && (strstr(colorterm, "truecolor") || strstr(colorterm, "24bit")))
+	{
+		g_color_mode = FLV_COLOR_MODE_TRUECOLOR;
+		return;
+	}
+
+	/* 5. Fallback to 256 colors (standard for most modern terminals) */
+	g_color_mode = FLV_COLOR_MODE_256;
+}
+
+/*
+ * cfmakeraw_local - Configure a termios struct into raw mode.
+ *
+ * Manually implemented to avoid depending on the non-standard cfmakeraw()
+ * extension from the C library.
+ */
 static void cfmakeraw_local(struct termios *t)
 {
 	t->c_iflag &= ~(IGNBRK | BRKINT | PARMRK | ISTRIP | INLCR | IGNCR | ICRNL | IXON);
@@ -27,8 +95,16 @@ static void cfmakeraw_local(struct termios *t)
 	t->c_cflag |= CS8;
 }
 
+/*
+ * flv_init - Initialize the terminal.
+ *
+ * Detects capabilities, puts the terminal in raw mode, enters the
+ * alternative screen buffer, hides the cursor, and enables mouse tracking.
+ */
 bool flv_init(void)
 {
+	detect_terminal_capabilities();
+
 	tcgetattr(STDIN_FILENO, &orig_termios);
 	struct termios raw = orig_termios;
 	cfmakeraw_local(&raw);
@@ -46,12 +122,132 @@ bool flv_init(void)
 	return true;
 }
 
+/*
+ * flv_get_size - Retrieve the current terminal dimensions.
+ */
 void flv_get_size(int *width, int *height)
 {
 	*width = term_width;
 	*height = term_height;
 }
 
+/*
+ * append_color - Generate the appropriate ANSI sequence for colors.
+ *
+ * Logic:
+ *   - If colors are disabled, do nothing.
+ *   - If TrueColor is supported and the color value is > 255, it is
+ *     interpreted as a 24-bit RGB hex value (e.g., 0xFF5500).
+ *   - Otherwise, it uses the standard 256-color palette format.
+ */
+static void append_color(char **ptr, int fg, int bg)
+{
+	if (g_color_mode == FLV_COLOR_MODE_NONE)
+	{
+		return;
+	}
+
+	*ptr += sprintf(*ptr, "\e[");
+
+	int has_fg = (fg != -1);
+	int has_bg = (bg != -1);
+
+	/* Foreground */
+	if (has_fg)
+	{
+		if (g_color_mode == FLV_COLOR_MODE_TRUECOLOR && fg > 255)
+		{
+			*ptr += sprintf(*ptr, "38;2;%d;%d;%d", (fg >> 16) & 0xFF, (fg >> 8) & 0xFF, fg & 0xFF);
+		}
+		else
+		{
+			*ptr += sprintf(*ptr, "38;5;%d", fg % 256);
+		}
+	}
+	else
+	{
+		*ptr += sprintf(*ptr, "39");
+	}
+
+	/* Background */
+	if (has_bg || (g_color_mode == FLV_COLOR_MODE_TRUECOLOR && bg > 255))
+	{
+		*ptr += sprintf(*ptr, ";");
+		if (g_color_mode == FLV_COLOR_MODE_TRUECOLOR && bg > 255)
+		{
+			*ptr += sprintf(*ptr, "48;2;%d;%d;%d", (bg >> 16) & 0xFF, (bg >> 8) & 0xFF, bg & 0xFF);
+		}
+		else
+		{
+			*ptr += sprintf(*ptr, "48;5;%d", bg % 256);
+		}
+	}
+	else
+	{
+		*ptr += sprintf(*ptr, ";49");
+	}
+
+	*ptr += sprintf(*ptr, "m");
+}
+
+/*
+ * flv_render - Draw the canvas to the physical screen.
+ *
+ * Iterates over the canvas buffer, generating ANSI escape sequences
+ * for colors, attributes, and text content.
+ */
+void flv_render(flv_canvas *c)
+{
+	if (!c) return;
+
+	/* Allocate enough for ANSI sequences and UTF-8 */
+	char *out = malloc(c->width * c->height * 64 + 1024);
+	if (!out) return;
+
+	char *ptr = out;
+
+	for (int y = 0; y < c->height; y++)
+	{
+		ptr += sprintf(ptr, "\e[%d;1H", y + 1);
+
+		for (int x = 0; x < c->width; x++)
+		{
+			flv_cell *cell = &c->cells[y * c->width + x];
+			unsigned int cp = cell->ch ? cell->ch : ' ';
+			int fg = cell->style.fg;
+			int bg = cell->style.bg;
+
+			/* Append adaptive color sequence */
+			append_color(&ptr, fg, bg);
+
+			/* Append attributes */
+			if (cell->style.attrs & FLV_ATTR_BOLD) ptr += sprintf(ptr, "\e[1m");
+			if (cell->style.attrs & FLV_ATTR_DIM) ptr += sprintf(ptr, "\e[2m");
+			if (cell->style.attrs & FLV_ATTR_UNDERLINE) ptr += sprintf(ptr, "\e[4m");
+			if (cell->style.attrs & FLV_ATTR_REVERSE) ptr += sprintf(ptr, "\e[7m");
+
+			/* Encode UTF-8 */
+			if (cp < 0x80) *ptr++ = cp;
+			else if (cp < 0x800) { *ptr++ = 0xC0 | (cp >> 6); *ptr++ = 0x80 | (cp & 0x3F); }
+			else if (cp < 0x10000) { *ptr++ = 0xE0 | (cp >> 12); *ptr++ = 0x80 | ((cp >> 6) & 0x3F); *ptr++ = 0x80 | (cp & 0x3F); }
+			else { *ptr++ = 0xF0 | (cp >> 18); *ptr++ = 0x80 | ((cp >> 12) & 0x3F); *ptr++ = 0x80 | ((cp >> 6) & 0x3F); *ptr++ = 0x80 | (cp & 0x3F); }
+
+			/* Reset attributes at the end of each cell */
+			ptr += sprintf(ptr, "\e[0m");
+		}
+	}
+
+	write(STDOUT_FILENO, out, ptr - out);
+	free(out);
+}
+
+/*
+ * flv_wait_event - Process input events from the terminal.
+ *
+ * Handles keyboard, mouse, and UTF-8 multibyte characters.
+ * Uses a 50ms timeout to distinguish between a standalone ESC key
+ * and ALT+key combinations.
+ */
 void flv_wait_event(flv_event *ev)
 {
 	if (queued_event)
@@ -185,51 +381,9 @@ void flv_wait_event(flv_event *ev)
 	}
 }
 
-void flv_render(flv_canvas *c)
-{
-	if (!c) return;
-
-	/* Allocate enough for ANSI sequences and UTF-8 */
-	char *out = malloc(c->width * c->height * 32 + 1024);
-	if (!out) return;
-
-	char *ptr = out;
-
-	for (int y = 0; y < c->height; y++)
-	{
-		ptr += sprintf(ptr, "\e[%d;1H", y + 1);
-
-		for (int x = 0; x < c->width; x++)
-		{
-			flv_cell *cell = &c->cells[y * c->width + x];
-			unsigned int cp = cell->ch ? cell->ch : ' ';
-			int fg = cell->style.fg;
-			int bg = cell->style.bg;
-
-			if (fg == -1 && bg == -1) ptr += sprintf(ptr, "\e[39;49m");
-			else if (fg == -1) ptr += sprintf(ptr, "\e[39;48;5;%dm", bg);
-			else if (bg == -1) ptr += sprintf(ptr, "\e[38;5;%d;49m", fg);
-			else ptr += sprintf(ptr, "\e[38;5;%d;48;5;%dm", fg, bg);
-
-			if (cell->style.attrs & FLV_ATTR_BOLD) ptr += sprintf(ptr, "\e[1m");
-			if (cell->style.attrs & FLV_ATTR_DIM) ptr += sprintf(ptr, "\e[2m");
-			if (cell->style.attrs & FLV_ATTR_UNDERLINE) ptr += sprintf(ptr, "\e[4m");
-			if (cell->style.attrs & FLV_ATTR_REVERSE) ptr += sprintf(ptr, "\e[7m");
-
-			/* UTF-8 encode */
-			if (cp < 0x80) *ptr++ = cp;
-			else if (cp < 0x800) { *ptr++ = 0xC0 | (cp >> 6); *ptr++ = 0x80 | (cp & 0x3F); }
-			else if (cp < 0x10000) { *ptr++ = 0xE0 | (cp >> 12); *ptr++ = 0x80 | ((cp >> 6) & 0x3F); *ptr++ = 0x80 | (cp & 0x3F); }
-			else { *ptr++ = 0xF0 | (cp >> 18); *ptr++ = 0x80 | ((cp >> 12) & 0x3F); *ptr++ = 0x80 | ((cp >> 6) & 0x3F); *ptr++ = 0x80 | (cp & 0x3F); }
-
-			ptr += sprintf(ptr, "\e[0m");
-		}
-	}
-
-	write(STDOUT_FILENO, out, ptr - out);
-	free(out);
-}
-
+/*
+ * flv_shutdown - Restore the terminal to its original state.
+ */
 void flv_shutdown(void)
 {
 	write(STDOUT_FILENO, "\e[?25h\e[?1006l\e[?1000l\e[?1049l", 29);

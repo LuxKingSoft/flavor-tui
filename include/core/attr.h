@@ -10,9 +10,10 @@
  * free of <ncurses.h> and allows a headless backend for tests.
  *
  * Colors:
- *   - Indices 0..7   : the eight standard ANSI colors.
- *   - Indices 8..15  : their bright variants (terminal-dependent).
- *   - Indices 16..255: the 256-color palette (terminal-dependent).
+ *   - Indices 0..7      : the eight standard ANSI colors.
+ *   - Indices 8..15     : their bright variants (terminal-dependent).
+ *   - Indices 16..255   : the 256-color palette (terminal-dependent).
+ *   - Indices TrueColor : (terminal-dependent).
  *   - FLV_COLOR_DEFAULT (-1): terminal's default fg or bg.
  *
  *   The backend transparently falls back to fewer colors on terminals
@@ -54,19 +55,17 @@ typedef enum {
  * flv_style - Combination of foreground color, background color, and
  *             text attributes.
  *
- * Passed by value throughout the toolkit. The backend maintains an
- * internal cache of (fg, bg) pairs, so applying the same style to
- * many cells is nearly free after the first call.
- *
- * Members:
- *   fg    : palette index, or FLV_COLOR_DEFAULT
- *   bg    : palette index, or FLV_COLOR_DEFAULT
- *   attrs : bitwise OR of flv_attr values
+ * Colors can be specified as:
+ *   - FLV_COLOR_DEFAULT (-1) for the terminal's default color.
+ *   - An index from 0 to 255 for the standard 256-color palette.
+ *   - A 24-bit RGB hex value (e.g., 0xFF5500) if the terminal supports
+ *     TrueColor (the backend will gracefully fall back to 256 colors
+ *     if TrueColor is not available).
  */
 typedef struct {
-	int      fg;          /* palette index, or FLV_COLOR_DEFAULT */
-	int      bg;          /* palette index, or FLV_COLOR_DEFAULT */
-	unsigned attrs;       /* bitwise OR of flv_attr values       */
+	int      fg;          /* palette index, RGB hex, or FLV_COLOR_DEFAULT */
+	int      bg;          /* palette index, RGB hex, or FLV_COLOR_DEFAULT */
+	unsigned attrs;       /* bitwise OR of flv_attr values                */
 } flv_style;
 
 /*
