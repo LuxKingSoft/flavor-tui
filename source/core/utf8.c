@@ -1,4 +1,8 @@
 #include "core/utf8.h"
+#include <stdlib.h>
+#include <wchar.h>
+#include <wctype.h>
+#include <string.h>
 
 /*
  * utf8.c - Implementation of minimal UTF-8 decoding utilities.
@@ -131,4 +135,85 @@ int flv_utf8_encode(unsigned cp, char *buf)
 		return 4;
 	}
 	return 0;
+}
+
+/*
+ * utf8_map_case - Internal helper for case mapping.
+ *
+ * Decodes a UTF-8 string into wide characters, applies the mapping
+ * function (towupper/towlower), and re-encodes it back to UTF-8.
+ *
+ * This relies on the current locale set via setlocale(). For UTF-8
+ * to work correctly, the locale must be set to a UTF-8 variant
+ * (e.g., "en_US.UTF-8" or "" to use the system default).
+ *
+ * `to_upper` : 1 to convert to uppercase, 0 to convert to lowercase.
+ */
+static int utf8_map_case(const char *src, char *dest, size_t dest_size, int to_upper)
+{
+	if (!src || !dest || dest_size == 0) return -1;
+
+	mbstate_t state;
+	memset(&state, 0, sizeof(state));
+
+	const char *p = src;
+	size_t out_len = 0;
+
+	while (*p)
+	{
+		wchar_t wc;
+		size_t len = mbrtowc(&wc, p, MB_CUR_MAX, &state);
+
+		/* Invalid sequence: copy raw byte and resynchronize */
+		if (len == (size_t)-1 || len == (size_t)-2)
+		{
+			memset(&state, 0, sizeof(state));
+			if (out_len + 1 >= dest_size) return -1;
+			dest[out_len++] = *p++;
+			continue;
+		}
+
+		if (len == 0) break; /* NUL terminator reached */
+
+			/* Map the character using locale rules */
+			wchar_t mapped = to_upper ? towupper(wc) : towlower(wc);
+
+		/* Re-encode the mapped wide character into UTF-8 */
+		char mb_buf[MB_CUR_MAX];
+		memset(&state, 0, sizeof(state));
+		size_t mb_len = wcrtomb(mb_buf, mapped, &state);
+
+		/* If the mapped char can't be encoded, fall back to the original */
+		if (mb_len == (size_t)-1)
+		{
+			memset(&state, 0, sizeof(state));
+			mb_len = wcrtomb(mb_buf, wc, &state);
+			if (mb_len == (size_t)-1) return -1;
+		}
+
+		if (out_len + mb_len >= dest_size) return -1;
+		memcpy(dest + out_len, mb_buf, mb_len);
+		out_len += mb_len;
+
+		p += len;
+	}
+
+	dest[out_len] = '\0';
+	return (int)out_len;
+}
+
+/*
+ * flv_utf8_to_upper - Convert a UTF-8 string to uppercase.
+ */
+int flv_utf8_to_upper(const char *src, char *dest, size_t dest_size)
+{
+	return utf8_map_case(src, dest, dest_size, 1);
+}
+
+/*
+ * flv_utf8_to_lower - Convert a UTF-8 string to lowercase.
+ */
+int flv_utf8_to_lower(const char *src, char *dest, size_t dest_size)
+{
+	return utf8_map_case(src, dest, dest_size, 0);
 }

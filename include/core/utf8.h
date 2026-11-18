@@ -65,4 +65,29 @@ int flv_utf8_prev(const char *str, int current_pos);
  */
 int flv_utf8_encode(unsigned cp, char *buf);
 
+/*
+ * flv_utf8_to_upper - Convert a UTF-8 string to uppercase.
+ *
+ * Converts each Unicode codepoint using the system's locale rules
+ * (towupper). Works for Latin (Spanish, English, etc.), Cyrillic
+ * (Russian), Greek, and other alphabets with case distinction.
+ *
+ * Ideographic scripts (Chinese, Japanese) and abjads (Arabic, Hebrew)
+ * do not have case and are copied unchanged.
+ *
+ * `dest` must be large enough to hold the result. UTF-8 uppercasing
+ * can change the byte length.
+ *
+ * Returns the number of bytes written (excluding the NUL terminator),
+ * or -1 on error or if the buffer is too small.
+ */
+int flv_utf8_to_upper(const char *src, char *dest, size_t dest_size);
+
+/*
+ * flv_utf8_to_lower - Convert a UTF-8 string to lowercase.
+ *
+ * Same rules as flv_utf8_to_upper.
+ */
+int flv_utf8_to_lower(const char *src, char *dest, size_t dest_size);
+
 #endif /* FLAVOR_UTF8_H */
