@@ -883,3 +883,16 @@ void flv_textbox_delete_back(flv_textbox *tb, int count)
 	flv_widget_emit_content_change(&tb->base);
 }
 
+/*
+ * flv_textbox_set_on_before_insert - Register a callback to intercept
+ * character insertions coming from the keyboard.
+ *
+ * Passing NULL removes the interceptor.
+ */
+void flv_textbox_set_on_before_insert(flv_textbox *tb,
+									  flv_textbox_insert_fn cb, void *user)
+{
+	if (!tb) return;
+	tb->on_before_insert      = cb;
+	tb->on_before_insert_user = user;
+}
