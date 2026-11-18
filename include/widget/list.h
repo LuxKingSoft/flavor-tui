@@ -37,7 +37,9 @@
  *   flv_list_clear() to drop all items without destroying the list.
  */
 
-typedef struct flv_list {
+typedef struct flv_list flv_list;
+
+struct flv_list {
 	flv_widget  base;
 
 	/* --- Items --------------------------------------------------- */
@@ -63,7 +65,7 @@ typedef struct flv_list {
 	void      (*on_activate)(struct flv_list *self, int index,
 							 void *user);
 	void       *on_activate_user;
-} flv_list;
+};
 
 /*
  * flv_list_new - Allocate an empty list. Returns NULL on OOM.
