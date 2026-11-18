@@ -40,7 +40,7 @@
  *   Configure the theme directly via btn->base.theme.
  */
 
-typedef struct flv_button {
+typedef struct {
 	flv_widget base;
 	char      *label;           /* owned */
 

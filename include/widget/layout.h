@@ -57,7 +57,7 @@ typedef enum {
 	FLV_LAYOUT_HORIZONTAL
 } flv_layout_dir;
 
-typedef struct flv_layout {
+typedef struct {
 	flv_widget     base;
 	flv_layout_dir dir;
 

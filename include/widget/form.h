@@ -45,7 +45,7 @@
  *   focus automatically.
  */
 
-typedef struct flv_form {
+typedef struct {
 	flv_widget   base;
 	flv_widget **children;
 	int          nchildren;

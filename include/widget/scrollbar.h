@@ -49,7 +49,7 @@ typedef enum {
  */
 typedef void (*flv_scroll_cb)(void *user, int new_offset);
 
-typedef struct flv_scrollbar {
+typedef struct {
 	flv_widget base;
 	flv_scrollbar_orientation orientation;
 
