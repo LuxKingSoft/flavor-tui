@@ -189,6 +189,10 @@ void flv_get_size(int *width, int *height)
  *
  * Logic:
  *   - If colors are disabled, do nothing.
+ *   - If 16-color mode is active, it uses the legacy ANSI sequences
+ *     (30-37 / 90-97 for fg, 40-47 / 100-107 for bg). This is necessary
+ *     for strict terminals like the Linux console that do not support
+ *     the extended 38;5;n syntax.
  *   - If TrueColor is supported and the color value is > 255, it is
  *     interpreted as a 24-bit RGB hex value (e.g., 0xFF5500).
  *   - Otherwise, it uses the standard 256-color palette format.
@@ -202,11 +206,56 @@ static void append_color(char **ptr, int fg, int bg)
 
 	*ptr += sprintf(*ptr, "\e[");
 
-	int has_fg = (fg != -1);
-	int has_bg = (bg != -1);
+	/*
+	 * 16-color mode: use legacy ANSI sequences.
+	 * 256-color and TrueColor terminals also support these, but we
+	 * only use them when explicitly limited to 16 colors.
+	 */
+	if (g_color_depth == FLV_COLOR_DEPTH_16)
+	{
+		if (fg != -1)
+		{
+			int c = fg % 16;
+			if (c < 8)
+			{
+				*ptr += sprintf(*ptr, "%d", 30 + c);
+			}
+			else
+			{
+				*ptr += sprintf(*ptr, "%d", 90 + (c - 8));
+			}
+		}
+		else
+		{
+			*ptr += sprintf(*ptr, "39");
+		}
 
-	/* Foreground */
-	if (has_fg)
+		if (bg != -1)
+		{
+			*ptr += sprintf(*ptr, ";");
+			int c = bg % 16;
+			if (c < 8)
+			{
+				*ptr += sprintf(*ptr, "%d", 40 + c);
+			}
+			else
+			{
+				*ptr += sprintf(*ptr, "%d", 100 + (c - 8));
+			}
+		}
+		else
+		{
+			*ptr += sprintf(*ptr, ";49");
+		}
+
+		*ptr += sprintf(*ptr, "m");
+		return;
+	}
+
+	/*
+	 * TrueColor and 256-color mode.
+	 */
+	if (fg != -1)
 	{
 		if (g_color_depth == FLV_COLOR_DEPTH_TRUECOLOR && fg > 255)
 		{
@@ -222,8 +271,7 @@ static void append_color(char **ptr, int fg, int bg)
 		*ptr += sprintf(*ptr, "39");
 	}
 
-	/* Background */
-	if (has_bg || (g_color_depth == FLV_COLOR_DEPTH_TRUECOLOR && bg > 255))
+	if (bg != -1)
 	{
 		*ptr += sprintf(*ptr, ";");
 		if (g_color_depth == FLV_COLOR_DEPTH_TRUECOLOR && bg > 255)
