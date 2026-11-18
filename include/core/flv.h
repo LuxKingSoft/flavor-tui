@@ -42,4 +42,36 @@ void flv_render(flv_canvas *c);
  */
 void flv_wait_event(flv_event *ev);
 
+
+/*
+ * flv_color_depth - Supported color capabilities of the terminal.
+ */
+typedef enum {
+    FLV_COLOR_DEPTH_NONE = 0,      /* No colors (dumb terminal, NO_COLOR set) */
+    FLV_COLOR_DEPTH_16,            /* Standard ANSI 16 colors                 */
+    FLV_COLOR_DEPTH_256,           /* Extended 256-color palette              */
+    FLV_COLOR_DEPTH_TRUECOLOR      /* 24-bit RGB (16.7 million colors)        */
+} flv_color_depth;
+
+/*
+ * flv_get_color_depth - Query the terminal's color capabilities.
+ * Returns the detected color depth after flv_init() is called.
+ */
+flv_color_depth flv_get_color_depth(void);
+
+/*
+ * flv_supports_color - Returns true if the terminal supports any color.
+ */
+bool flv_supports_color(void);
+
+/*
+ * flv_supports_truecolor - Returns true if 24-bit RGB is supported.
+ */
+bool flv_supports_truecolor(void);
+
+/*
+ * flv_supports-utf8 - Returns true if UTF-8 encoding is supported.
+ */
+bool flv_supports_utf8(void);
+
 #endif /* FLAVOR_CORE_FLV_H */

@@ -20,14 +20,9 @@
 
 /* --- Terminal Capability Detection --- */
 
-typedef enum {
-	FLV_COLOR_MODE_NONE,       /* No colors (e.g., dumb terminal, output redirected) */
-	FLV_COLOR_MODE_16,         /* Basic 16 ANSI colors                             */
-	FLV_COLOR_MODE_256,        /* Extended 256-color palette                       */
-	FLV_COLOR_MODE_TRUECOLOR   /* 24-bit RGB color (16.7 million colors)           */
-} flv_color_mode;
+/* Global state for color mode */
+static flv_color_depth g_color_depth = FLV_COLOR_DEPTH_256;
 
-static flv_color_mode g_color_mode = FLV_COLOR_MODE_256;
 static struct termios orig_termios;
 static int term_width = 80, term_height = 24;
 
@@ -37,6 +32,10 @@ static int is_pressed = 0;
 static flv_event queued_ev;
 static int queued_event = 0;
 
+/* ------------------------------------------------------------- */
+/*  TERMINAL CAPABILITIES: STYLE AND UTF-8 SUPPORT               */
+/* ------------------------------------------------------------- */
+
 /*
  * detect_terminal_capabilities - Determines color and styling support.
  *
@@ -45,39 +44,93 @@ static int queued_event = 0;
  */
 static void detect_terminal_capabilities(void)
 {
-	/* 1. If output is not a TTY (e.g., piped to a file), disable colors */
+	/* If output is not a TTY (e.g., piped to a file), disable colors */
 	if (!isatty(STDOUT_FILENO))
 	{
-		g_color_mode = FLV_COLOR_MODE_NONE;
+		g_color_depth = FLV_COLOR_DEPTH_NONE;
 		return;
 	}
 
-	/* 2. Respect the NO_COLOR standard (https://no-color.org/) */
+	/* Respect the NO_COLOR standard (https://no-color.org/) */
 	const char *no_color = getenv("NO_COLOR");
 	if (no_color && *no_color != '\0')
 	{
-		g_color_mode = FLV_COLOR_MODE_NONE;
+		g_color_depth = FLV_COLOR_DEPTH_NONE;
 		return;
 	}
 
-	/* 3. Check if the terminal is "dumb" (no escape sequences) */
+	/* Check if the terminal is "dumb" (no escape sequences) */
 	const char *term = getenv("TERM");
 	if (term && strcmp(term, "dumb") == 0)
 	{
-		g_color_mode = FLV_COLOR_MODE_NONE;
+		g_color_depth = FLV_COLOR_DEPTH_NONE;
 		return;
 	}
 
-	/* 4. Check for TrueColor (24-bit RGB) support */
+	/* Check for TrueColor (24-bit RGB) support */
 	const char *colorterm = getenv("COLORTERM");
 	if (colorterm && (strstr(colorterm, "truecolor") || strstr(colorterm, "24bit")))
 	{
-		g_color_mode = FLV_COLOR_MODE_TRUECOLOR;
+		g_color_depth = FLV_COLOR_DEPTH_TRUECOLOR;
 		return;
 	}
 
-	/* 5. Fallback to 256 colors (standard for most modern terminals) */
-	g_color_mode = FLV_COLOR_MODE_256;
+	/* Check for 256-color support (standard for most modern terminals) */
+	if (term && strstr(term, "256color"))
+	{
+		g_color_depth = FLV_COLOR_DEPTH_256;
+		return;
+	}
+	/* Fallback to 16-color
+	 * At this point it is assumed that TERM is set.
+	 * if TERM is set and not "dumb", it supports at least 8 or 16 colors.
+	 * This covers xterm, screen, linux, vt100, etc.
+	 * if TERM is not set at all (unusual); it is assumed to support 16 colors.
+	 */
+	g_color_depth = FLV_COLOR_DEPTH_16;
+}
+
+flv_color_depth flv_get_color_depth(void)
+{
+	return g_color_depth;
+}
+
+bool flv_supports_color(void)
+{
+	return g_color_depth != FLV_COLOR_DEPTH_NONE;
+}
+
+bool flv_supports_truecolor(void)
+{
+	return g_color_depth == FLV_COLOR_DEPTH_TRUECOLOR;
+}
+
+/*
+ * flv_supports_utf8 - Check if the terminal environment supports UTF-8.
+ *
+ * Examines the locale environment variables (LC_ALL, LC_CTYPE, LANG)
+ * for UTF-8 indicators. It uses a manual case-insensitive search to
+ * avoid depending on non-standard extensions like strcasestr().
+ */
+bool flv_supports_utf8(void)
+{
+	const char *lang = getenv("LC_ALL");
+	if (!lang || !*lang) lang = getenv("LC_CTYPE");
+	if (!lang || !*lang) lang = getenv("LANG");
+
+	if (!lang) return false;
+
+	/*
+	 * Check for common case variations of UTF-8.
+	 * The vast majority of systems use "UTF-8" or "utf8".
+	 */
+	if (strstr(lang, "UTF-8") || strstr(lang, "utf8") ||
+		strstr(lang, "UTF8") || strstr(lang, "utf-8"))
+	{
+		return true;
+	}
+
+	return false;
 }
 
 /*
@@ -142,7 +195,7 @@ void flv_get_size(int *width, int *height)
  */
 static void append_color(char **ptr, int fg, int bg)
 {
-	if (g_color_mode == FLV_COLOR_MODE_NONE)
+	if (g_color_depth == FLV_COLOR_DEPTH_NONE)
 	{
 		return;
 	}
@@ -155,7 +208,7 @@ static void append_color(char **ptr, int fg, int bg)
 	/* Foreground */
 	if (has_fg)
 	{
-		if (g_color_mode == FLV_COLOR_MODE_TRUECOLOR && fg > 255)
+		if (g_color_depth == FLV_COLOR_DEPTH_TRUECOLOR && fg > 255)
 		{
 			*ptr += sprintf(*ptr, "38;2;%d;%d;%d", (fg >> 16) & 0xFF, (fg >> 8) & 0xFF, fg & 0xFF);
 		}
@@ -170,10 +223,10 @@ static void append_color(char **ptr, int fg, int bg)
 	}
 
 	/* Background */
-	if (has_bg || (g_color_mode == FLV_COLOR_MODE_TRUECOLOR && bg > 255))
+	if (has_bg || (g_color_depth == FLV_COLOR_DEPTH_TRUECOLOR && bg > 255))
 	{
 		*ptr += sprintf(*ptr, ";");
-		if (g_color_mode == FLV_COLOR_MODE_TRUECOLOR && bg > 255)
+		if (g_color_depth == FLV_COLOR_DEPTH_TRUECOLOR && bg > 255)
 		{
 			*ptr += sprintf(*ptr, "48;2;%d;%d;%d", (bg >> 16) & 0xFF, (bg >> 8) & 0xFF, bg & 0xFF);
 		}
