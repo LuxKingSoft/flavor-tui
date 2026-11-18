@@ -212,7 +212,10 @@ static void textbox_set_cursor_visual(flv_textbox *tb, flv_visual_line *lines,
  * Since there are only 4 possible states (none, H, V, both), looping
  * a maximum of 3 times is guaranteed to reach a stable state.
  */
-static flv_visual_line *textbox_measure(const flv_textbox *tb, int view_w, int view_h, int *out_count, int *out_max_w, int *out_text_w, int *out_text_h, int *out_has_hbar, int *out_has_vbar)
+static flv_visual_line *textbox_measure(const flv_textbox *tb, int view_w, int view_h,
+										int *out_count, int *out_max_w, int *out_text_w,
+										int *out_text_h, int *out_has_hbar, int
+										*out_has_vbar)
 {
 	int count = 0;
 	int max_line_w = 0;
@@ -258,25 +261,39 @@ static flv_visual_line *textbox_measure(const flv_textbox *tb, int view_w, int v
 		if (!lines) return NULL;
 	}
 
-	if (out_count) *out_count = count;
-	if (out_max_w) *out_max_w = max_line_w;
-	if (out_text_w) *out_text_w = text_w;
-	if (out_text_h) *out_text_h = text_h;
+	if (out_count)    *out_count    = count;
+	if (out_max_w)    *out_max_w    = max_line_w;
+	if (out_text_w)   *out_text_w   = text_w;
+	if (out_text_h)   *out_text_h   = text_h;
 	if (out_has_hbar) *out_has_hbar = has_hbar;
 	if (out_has_vbar) *out_has_vbar = has_vbar;
 	return lines;
 }
 
 /*
- * textbox_ensure_visible - Adjust scroll offsets to keep the cursor on screen.
+ * flv_textbox_ensure_visible - Adjust scroll offsets to keep the cursor on screen.
  *
- * If the cursor moves outside the viewport bounds, this function
- * updates `scroll_x` and `scroll_y` to bring it back into view.
+ * This is the public API. It calculates the viewport dimensions
+ * automatically based on the widget's current state and rect, then
+ * adjusts scroll_x and scroll_y so the cursor remains visible.
+ *
+ * Call this after any manual modification of the buffer or cursor
+ * (e.g., after flv_textbox_insert or flv_textbox_delete_back).
  */
-static void textbox_ensure_visible(flv_textbox *tb, int view_w, int view_h)
+void flv_textbox_ensure_visible(flv_textbox *tb)
 {
+	if (!tb) return;
+
+	flv_widget_state *state = flv_widget_get_state(&tb->base);
+	int pad_x = state->border.enabled ? 1 : 0;
+	int pad_y = state->border.enabled ? 1 : 0;
+	int view_w = tb->base.rect.w - 2 * pad_x;
+	int view_h = tb->base.rect.h - 2 * pad_y;
+	if (view_w <= 0 || view_h <= 0) return;
+
 	int count = 0, max_line_w = 0, text_w = 0, text_h = 0;
-	flv_visual_line *lines = textbox_measure(tb, view_w, view_h, &count, &max_line_w, &text_w, &text_h, NULL, NULL);
+	flv_visual_line *lines = textbox_measure(tb, view_w, view_h,
+											 &count, &max_line_w, &text_w, &text_h, NULL, NULL);
 	if (!lines) return;
 
 	int cx, cy;
@@ -440,7 +457,8 @@ static void textbox_draw(flv_widget *base, flv_canvas *c)
  *                      deletion, insertion, and page navigation.
  *
  * Supports UTF-8 multibyte input, moving by codepoints, and respecting
- * the SINGLE_LINE restriction.
+ * the SINGLE_LINE restriction. Uses the on_before_insert hook to allow
+ * custom interception of raw character input.
  */
 static int textbox_handle_key(flv_widget *base, int key)
 {
@@ -464,6 +482,7 @@ static int textbox_handle_key(flv_widget *base, int key)
 	int view_h = tb->base.rect.h - 2 * pad_y;
 	if (view_w <= 0 || view_h <= 0) return 0;
 
+	/* Get the current visual layout to map the cursor */
 	int count = 0, max_line_w = 0, text_w = 0, text_h = 0;
 	flv_visual_line *lines = textbox_measure(tb, view_w, view_h, &count,
 											 &max_line_w, &text_w, &text_h, NULL, NULL);
@@ -477,7 +496,7 @@ static int textbox_handle_key(flv_widget *base, int key)
 	{
 		if (cy > 0) { cy--; textbox_set_cursor_visual(tb, lines, count, cx, cy); }
 		free(lines);
-		textbox_ensure_visible(tb, view_w, view_h);
+		flv_textbox_ensure_visible(tb);
 		return 1;
 	}
 
@@ -486,7 +505,7 @@ static int textbox_handle_key(flv_widget *base, int key)
 	{
 		if (cy < count - 1) { cy++; textbox_set_cursor_visual(tb, lines, count, cx, cy); }
 		free(lines);
-		textbox_ensure_visible(tb, view_w, view_h);
+		flv_textbox_ensure_visible(tb);
 		return 1;
 	}
 
@@ -495,7 +514,7 @@ static int textbox_handle_key(flv_widget *base, int key)
 	{
 		tb->cursor_pos = flv_utf8_prev(tb->buffer, tb->cursor_pos);
 		free(lines);
-		textbox_ensure_visible(tb, view_w, view_h);
+		flv_textbox_ensure_visible(tb);
 		return 1;
 	}
 
@@ -509,7 +528,7 @@ static int textbox_handle_key(flv_widget *base, int key)
 			tb->cursor_pos = p - tb->buffer;
 		}
 		free(lines);
-		textbox_ensure_visible(tb, view_w, view_h);
+		flv_textbox_ensure_visible(tb);
 		return 1;
 	}
 
@@ -517,49 +536,41 @@ static int textbox_handle_key(flv_widget *base, int key)
 	if (key == FLV_KEY_HOME)
 	{
 		tb->cursor_pos = lines[cy].start;
-		free(lines); textbox_ensure_visible(tb, view_w, view_h); return 1;
+		free(lines); flv_textbox_ensure_visible(tb); return 1;
 	}
 	if (key == FLV_KEY_END)
 	{
 		textbox_set_cursor_visual(tb, lines, count, lines[cy].len, cy);
-		free(lines); textbox_ensure_visible(tb, view_w, view_h); return 1;
+		free(lines); flv_textbox_ensure_visible(tb); return 1;
 	}
 	if (key == FLV_KEY_PAGE_UP)
 	{
 		int new_cy = cy - text_h;
 		if (new_cy < 0) new_cy = 0;
 		textbox_set_cursor_visual(tb, lines, count, cx, new_cy);
-		free(lines); textbox_ensure_visible(tb, view_w, view_h); return 1;
+		free(lines); flv_textbox_ensure_visible(tb); return 1;
 	}
 	if (key == FLV_KEY_PAGE_DOWN)
 	{
 		int new_cy = cy + text_h;
 		if (new_cy >= count) new_cy = count - 1;
 		textbox_set_cursor_visual(tb, lines, count, cx, new_cy);
-		free(lines); textbox_ensure_visible(tb, view_w, view_h); return 1;
+		free(lines); flv_textbox_ensure_visible(tb); return 1;
 	}
 
+	/* Free the lines array before handling text modification */
 	free(lines);
 
 	/* Backspace */
 	if (key == FLV_KEY_DELETE || key == FLV_KEY_CTRL_H)
 	{
-		if (tb->cursor_pos > 0)
-		{
-			int prev = flv_utf8_prev(tb->buffer, tb->cursor_pos);
-			int bytes = tb->cursor_pos - prev;
-			memmove(&tb->buffer[prev], &tb->buffer[tb->cursor_pos], tb->len - tb->cursor_pos + 1);
-			tb->cursor_pos -= bytes;
-			tb->len -= bytes;
-			textbox_ensure_visible(tb, view_w, view_h);
-			flv_widget_emit_content_change(base);
-		}
+		flv_textbox_delete_back(tb, 1);
 		return 1;
 	}
 
 	/*
 	 * Printable characters & Enter.
-	 * FIX: Filter out our reserved special key ranges (Navigation, F-Keys, ALT)
+	 * Filter out reserved special key ranges (Navigation, F-Keys, ALT).
 	 */
 	if (key == FLV_KEY_ENTER || key == FLV_KEY_LINEFEED ||
 		(key >= 32 && key != FLV_KEY_DELETE &&
@@ -569,6 +580,16 @@ static int textbox_handle_key(flv_widget *base, int key)
 	{
 		if ((key == FLV_KEY_ENTER || key == FLV_KEY_LINEFEED) &&
 			(tb->flags & FLV_TEXTBOX_SINGLE_LINE)) return 1;
+
+		/* Interceptor hook */
+		if (tb->on_before_insert)
+		{
+			if (tb->on_before_insert(tb, (unsigned int)key, tb->on_before_insert_user))
+			{
+				/* Consumed by the user callback */
+				return 1;
+			}
+		}
 
 		char utf8_buf[4];
 		int bytes = 0;
@@ -585,22 +606,8 @@ static int textbox_handle_key(flv_widget *base, int key)
 
 		if (bytes > 0)
 		{
-			if (tb->len + bytes >= tb->cap)
-			{
-				int new_cap = tb->cap ? tb->cap * 2 : 64;
-				while (new_cap < tb->len + bytes + 1) new_cap *= 2;
-				char *tmp = realloc(tb->buffer, new_cap);
-				if (!tmp) return 0;
-				tb->buffer = tmp;
-				tb->cap = new_cap;
-			}
-
-			memmove(&tb->buffer[tb->cursor_pos + bytes], &tb->buffer[tb->cursor_pos], tb->len - tb->cursor_pos + 1);
-			memcpy(&tb->buffer[tb->cursor_pos], utf8_buf, bytes);
-			tb->cursor_pos += bytes;
-			tb->len += bytes;
-			textbox_ensure_visible(tb, view_w, view_h);
-			flv_widget_emit_content_change(base);
+			utf8_buf[bytes] = '\0';
+			flv_textbox_insert(tb, utf8_buf);
 		}
 		return 1;
 	}
@@ -670,7 +677,7 @@ static int textbox_handle_mouse(flv_widget *base, flv_mouse_event ev, int x, int
 			{
 				int char_x = click_x + tb->scroll_x;
 				textbox_set_cursor_visual(tb, lines, count, char_x, line_idx);
-				textbox_ensure_visible(tb, view_w, view_h);
+				flv_textbox_ensure_visible(tb);
 				free(lines);
 				return 1;
 			}
@@ -770,9 +777,7 @@ void flv_textbox_set_text(flv_textbox *tb, const char *text)
 	tb->scroll_x = 0;
 	tb->scroll_y = 0;
 
-	int pad_x = tb->base.theme.normal.border.enabled ? 1 : 0;
-	int pad_y = tb->base.theme.normal.border.enabled ? 1 : 0;
-	textbox_ensure_visible(tb, tb->base.rect.w - 2 * pad_x, tb->base.rect.h - 2 * pad_y);
+	flv_textbox_ensure_visible(tb);
 
 	flv_widget_emit_content_change(&tb->base);
 }
@@ -818,3 +823,61 @@ void flv_textbox_set_caret(flv_textbox *tb, unsigned caret)
 {
 	if (tb) tb->caret_char = caret;
 }
+
+/*
+ * flv_textbox_insert - Insert a UTF-8 string at the current cursor position.
+ *
+ * This function updates the cursor position and recalculates the scroll
+ * offset automatically, keeping the viewport synchronized.
+ *
+ * Note: This function does NOT trigger on_before_insert. That hook is
+ * only invoked for raw keyboard input to allow interception.
+ */
+void flv_textbox_insert(flv_textbox *tb, const char *utf8_text)
+{
+	if (!tb || !utf8_text || !*utf8_text) return;
+
+	size_t bytes = strlen(utf8_text);
+	if (tb->len + bytes >= tb->cap)
+	{
+		int new_cap = tb->cap ? tb->cap * 2 : 64;
+		while (new_cap < tb->len + (int)bytes + 1) new_cap *= 2;
+		char *tmp = realloc(tb->buffer, new_cap);
+		if (!tmp) return;
+		tb->buffer = tmp;
+		tb->cap = new_cap;
+	}
+
+	memmove(&tb->buffer[tb->cursor_pos + bytes], &tb->buffer[tb->cursor_pos], tb->len - tb->cursor_pos + 1);
+	memcpy(&tb->buffer[tb->cursor_pos], utf8_text, bytes);
+	tb->cursor_pos += bytes;
+	tb->len += bytes;
+
+	flv_textbox_ensure_visible(tb);
+	flv_widget_emit_content_change(&tb->base);
+}
+
+/*
+ * flv_textbox_delete_back - Delete `count` codepoints before the cursor.
+ *
+ * Moves backwards using flv_utf8_prev to respect UTF-8 boundaries.
+ * This function updates the cursor position and recalculates scrolling.
+ */
+void flv_textbox_delete_back(flv_textbox *tb, int count)
+{
+	if (!tb || tb->cursor_pos <= 0) return;
+
+	while (count-- > 0 && tb->cursor_pos > 0)
+	{
+		int prev = flv_utf8_prev(tb->buffer, tb->cursor_pos);
+		int bytes = tb->cursor_pos - prev;
+
+		memmove(&tb->buffer[prev], &tb->buffer[tb->cursor_pos], tb->len - tb->cursor_pos + 1);
+		tb->cursor_pos -= bytes;
+		tb->len -= bytes;
+	}
+
+	flv_textbox_ensure_visible(tb);
+	flv_widget_emit_content_change(&tb->base);
+}
+

@@ -43,9 +43,30 @@ typedef enum {
 } flv_textbox_flags;
 
 /*
+ * Forward declaration.
+ */
+typedef struct flv_textbox flv_textbox;
+
+/*
+ * flv_textbox_insert_fn - Callback fired before a character is inserted.
+ *
+ * `self` : The textbox receiving the input.
+ * `codepoint` : The Unicode codepoint that is about to be inserted.
+ * `user` : User context.
+ *
+ * Return 1 to CONSUME the event (the textbox will NOT insert the character).
+ * Return 0 to let the textbox insert it normally.
+ *
+ * This allows the user to implement IMEs, auto-correction, or
+ * language-specific rules (e.g., replacing 'ß' with "SS").
+ */
+typedef int (*flv_textbox_insert_fn)(flv_textbox *self, unsigned int codepoint, void *user);
+
+/*
  * flv_textbox - The textbox widget structure.
  */
-typedef struct flv_textbox {
+
+struct flv_textbox {
 	flv_widget base;
 
 	/* --- Text buffer ---------------------------------------------------   */
@@ -62,11 +83,14 @@ typedef struct flv_textbox {
 	int        flags;           /* Bitwise OR of flv_textbox_flags           */
 	unsigned   caret_char;      /* Character used for the cursor (e.g., '|') */
 
+	/* --- Granular Events ----------------------------------------------   */
+	flv_textbox_insert_fn on_before_insert;
+	void                 *on_before_insert_user;
+
 	/* --- Scrollbars ----------------------------------------------------   */
 	flv_scrollbar *hscroll;     /* Owned horizontal scrollbar (or NULL)      */
 	flv_scrollbar *vscroll;     /* Owned vertical scrollbar (or NULL)        */
-
-} flv_textbox;
+};
 
 /*
  * flv_textbox_new - Allocate and initialize a textbox.
@@ -118,5 +142,38 @@ void flv_textbox_set_flags(flv_textbox *tb, int flags);
  * the character currently under the cursor, rather than replacing it.
  */
 void flv_textbox_set_caret(flv_textbox *tb, unsigned caret);
+
+/*
+ * flv_textbox_set_on_before_insert - Register a callback to intercept
+ * character insertions.
+ *
+ * Passing NULL removes the interceptor.
+ */
+void flv_textbox_set_on_before_insert(flv_textbox *tb,
+									  flv_textbox_insert_fn cb, void *user);
+
+/*
+ * flv_textbox_insert - Insert a UTF-8 string at the current cursor position.
+ *
+ * This function updates the cursor position and recalculates the scroll
+ * offset automatically, keeping the viewport synchronized.
+ */
+void flv_textbox_insert(flv_textbox *tb, const char *utf8_text);
+
+/*
+ * flv_textbox_delete_back - Delete `count` codepoints before the cursor.
+ *
+ * This function handles UTF-8 multibyte boundaries correctly and updates
+ * the scroll offset.
+ */
+void flv_textbox_delete_back(flv_textbox *tb, int count);
+
+/*
+ * flv_textbox_ensure_visible - Adjust scroll offsets to keep the cursor on screen.
+ *
+ * Call this after modifying the buffer manually or programmatically to
+ * ensure the cursor remains visible.
+ */
+void flv_textbox_ensure_visible(flv_textbox *tb);
 
 #endif /* FLAVOR_TEXTBOX_H */
