@@ -591,7 +591,7 @@ static int textbox_handle_key(flv_widget *base, int key)
 			}
 		}
 
-		char utf8_buf[4];
+		char utf8_buf[5];  /* 4 UTF-8 bytes + NUL */
 		int bytes = 0;
 
 		if (key == FLV_KEY_ENTER || key == FLV_KEY_LINEFEED)
