@@ -837,11 +837,13 @@ void flv_textbox_insert(flv_textbox *tb, const char *utf8_text)
 {
 	if (!tb || !utf8_text || !*utf8_text) return;
 
-	size_t bytes = strlen(utf8_text);
+	int bytes = (int)strlen(utf8_text);
+	if (bytes <= 0) return;
+
 	if (tb->len + bytes >= tb->cap)
 	{
 		int new_cap = tb->cap ? tb->cap * 2 : 64;
-		while (new_cap < tb->len + (int)bytes + 1) new_cap *= 2;
+		while (new_cap < tb->len + bytes + 1) new_cap *= 2;
 		char *tmp = realloc(tb->buffer, new_cap);
 		if (!tmp) return;
 		tb->buffer = tmp;
