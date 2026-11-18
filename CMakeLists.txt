@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(flavorcurses VERSION 0.1.0 LANGUAGES C)
+project(flavor VERSION 0.1.0 LANGUAGES C)
 
 # Build options
 option(BUILD_SHARED_LIBS "Build shared libraries instead of static" OFF)
@@ -26,38 +26,23 @@ set(FLV_SOURCES
     source/widget/form.c
 )
 
-# Prefer ncursesw (wide character support) over plain ncurses.
-# The wide variant is required for waddnwstr and other wide-char APIs
-# that the TUI backend uses to render box-drawing characters and
-# Nerd Font icons.
-set(CURSES_NEED_WIDE TRUE)
-set(CURSES_NEED_NCURSES TRUE)
-
 # Create the library (static or shared according to BUILD_SHARED_LIBS)
-add_library(flavorcurses ${FLV_SOURCES})
+add_library(flavor ${FLV_SOURCES})
 
 # --- INCLUSIONS ---
 # BUILD_INTERFACE: Use 'include/' to compile the examples locally.
 # INSTALL_INTERFACE: When installed, the headers will be in 'include/flavor/'.
 # This allows users to do: #include <flavor/window.h>
-target_include_directories(flavorcurses PUBLIC
+target_include_directories(flavor PUBLIC
     $<BUILD_INTERFACE:${FLV_INCLUDE_DIR}>
     $<INSTALL_INTERFACE:include>
 )
 
-# --- DEPENDENCIES ---
-find_package(Curses REQUIRED)
-target_include_directories(flavorcurses PUBLIC ${CURSES_INCLUDE_DIR})
-
-if(NOT WIN32)
-    find_package(Threads REQUIRED)
-    target_link_libraries(flavorcurses PUBLIC ${CURSES_LIBRARIES} Threads::Threads)
+if(WIN32)
+    target_compile_definitions(flavor PRIVATE _CRT_SECURE_NO_WARNINGS)
 else()
-    target_link_libraries(flavorcurses PUBLIC ${CURSES_LIBRARIES})
-    target_compile_definitions(flavorcurses PRIVATE _CRT_SECURE_NO_WARNINGS)
+    target_compile_definitions(flavor PRIVATE _XOPEN_SOURCE=700)
 endif()
-
-target_compile_definitions(flavorcurses PRIVATE _XOPEN_SOURCE=700)
 
 # --- EXAMPLES ---
 if(BUILD_EXAMPLES)
@@ -66,14 +51,14 @@ if(BUILD_EXAMPLES)
         get_filename_component(example_name ${example_src} NAME_WE)
         set(target_name "flavor_example_${example_name}")
         add_executable(${target_name} ${example_src})
-        target_link_libraries(${target_name} PRIVATE flavorcurses)
+        target_link_libraries(${target_name} PRIVATE flavor)
     endforeach()
 endif()
 
 # --- INSTALLATION (make install) ---
-# Install the library (create libflavorcurses.a or .so / .lib or .dll)
-install(TARGETS flavorcurses
-    EXPORT flavorcursesTargets
+# Install the library (create libflavor.a or .so / .lib or .dll)
+install(TARGETS flavor
+    EXPORT flavorTargets
     ARCHIVE DESTINATION lib
     LIBRARY DESTINATION lib
     RUNTIME DESTINATION bin  # For the .dll in Windows
@@ -87,16 +72,16 @@ install(DIRECTORY ${FLV_INCLUDE_DIR}/
 )
 
 # Export the CMake configuration so other projects can:
-# find_package(flavorcurses REQUIRED)
-install(EXPORT flavorcursesTargets
-    FILE flavorcursesTargets.cmake
-    NAMESPACE flavorcurses::
-    DESTINATION lib/cmake/flavorcurses
+# find_package(flavor REQUIRED)
+install(EXPORT flavorTargets
+    FILE flavorTargets.cmake
+    NAMESPACE flavor::
+    DESTINATION lib/cmake/flavor
 )
 
 # --- WARNINGS ---
 if(MSVC)
-    target_compile_options(flavorcurses PRIVATE /W4)
+    target_compile_options(flavor PRIVATE /W4)
 else()
-    target_compile_options(flavorcurses PRIVATE -Wall -Wextra)
+    target_compile_options(flavor PRIVATE -Wall -Wextra)
 endif()
