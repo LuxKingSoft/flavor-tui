@@ -429,6 +429,7 @@ static int window_handle_key(flv_widget *base, int key)
 {
 	flv_window *w = (flv_window *)base;
 	if (!base->enabled || w->closed) return 0;
+	if (w->nchildren == 0) return 0;
 
 	int r = 0;
 	if (w->focused_index >= 0 && w->focused_index < w->nchildren) {
