@@ -232,13 +232,25 @@ static flv_visual_line *textbox_measure(const flv_textbox *tb, int view_w, int v
 	{
 		int old_h = has_hbar, old_v = has_vbar;
 
-		/* Check if vertical scrollbar is needed */
+		/*
+		 * Check if vertical scrollbar is needed.
+		 * With SINGLE_LINE, `count` is always 1 and `text_h >= 1`, so this
+		 * branch never triggers; the mask is kept consistent by construction.
+		 */
 		if ((tb->flags & FLV_TEXTBOX_VSCROLL) && (count > text_h))
 		{
 			has_vbar = 1;
 		}
 
-		/* Check if horizontal scrollbar is needed (only if no wrapping) */
+		/*
+		 * Check if horizontal scrollbar is needed (only if no wrapping and
+		 * not in SINGLE_LINE mode).
+		 *
+		 * SINGLE_LINE is already masked out of tb->flags at construction and
+		 * in set_flags(), so this guard is defensive: it protects against
+		 * callers that mutate tb->flags directly. Without it, textbox_draw()
+		 * would dereference a NULL tb->hscroll when has_hbar is true.
+		 */
 		if ((tb->flags & FLV_TEXTBOX_HSCROLL) &&
 			(!(tb->flags & (FLV_TEXTBOX_WORD_WRAP | FLV_TEXTBOX_LINE_WRAP | FLV_TEXTBOX_SINGLE_LINE))) &&
 			(max_line_w > text_w))
@@ -755,7 +767,7 @@ flv_textbox *flv_textbox_new(int width, int height, int flags)
 /*
  * flv_textbox_set_text - Replace the buffer contents.
  *
- * Copies the string, moves the cursor to the end, and emits the
+ * Copies the string, moves the cursor to the start, and emits the
  * on_content_change event.
  */
 void flv_textbox_set_text(flv_textbox *tb, const char *text)
@@ -793,6 +805,21 @@ const char *flv_textbox_get_text(const flv_textbox *tb)
 void flv_textbox_set_flags(flv_textbox *tb, int flags)
 {
 	if (!tb) return;
+
+	/*
+	 * SINGLE_LINE disables wrap and scroll behavior (see textbox.h).
+	 * Mask the incompatible flags here too, so that:
+	 *   - no scrollbars are allocated for a single-line input, and
+	 *   - ensure_visible() treats the text as horizontally scrollable
+	 *     instead of "wrapped" (the wrap flags would otherwise hide
+	 *     the horizontal auto-scroll path in that function).
+	 */
+	if (flags & FLV_TEXTBOX_SINGLE_LINE)
+	{
+		flags &= ~(FLV_TEXTBOX_HSCROLL | FLV_TEXTBOX_VSCROLL |
+		FLV_TEXTBOX_WORD_WRAP | FLV_TEXTBOX_LINE_WRAP);
+	}
+
 	tb->flags = flags;
 
 	if ((flags & FLV_TEXTBOX_HSCROLL) && !tb->hscroll)

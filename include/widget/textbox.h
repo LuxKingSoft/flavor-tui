@@ -29,17 +29,42 @@
 
 /*
  * flv_textbox_flags - Configuration flags for the textbox.
+ *
+ * SINGLE_LINE interaction with other flags:
+ *
+ *   SINGLE_LINE disables every wrap and scroll flag, because a
+ *   single-line input always has exactly one visual line and never
+ *   shows a scrollbar. In particular, when SINGLE_LINE is set:
+ *
+ *     - FLV_TEXTBOX_WORD_WRAP     ignored
+ *     - FLV_TEXTBOX_LINE_WRAP     ignored
+ *     - FLV_TEXTBOX_HSCROLL       ignored (no scrollbar is created)
+ *     - FLV_TEXTBOX_VSCROLL       ignored (no scrollbar is created)
+ *     - FLV_TEXTBOX_VERTICAL_CENTER  still honored (a tall input
+ *                                    can center its single line)
+ *
+ *   The textbox will still auto-scroll horizontally via the arrow
+ *   keys so the cursor stays visible; only the *visual* scrollbar
+ *   and the wrap-on-EOF behavior are disabled. If you want any of
+ *   the masked flags to take effect, clear SINGLE_LINE first and
+ *   pass them again to flv_textbox_set_flags().
+ *
+ *   Internally, flv_textbox_new() and flv_textbox_set_flags() mask
+ *   the incompatible flags out of `tb->flags` before storing them,
+ *   so `tb->flags` always reflects the effective behavior and no
+ *   scrollbar objects are allocated that would never be drawn.
  */
 typedef enum {
-	FLV_TEXTBOX_WORD_WRAP        = 1 << 0,  /* Break lines at word boundaries */
+	FLV_TEXTBOX_WORD_WRAP        = 1 << 0,  /* Break lines at word boundaries  */
 	FLV_TEXTBOX_LINE_WRAP        = 1 << 1,  /* Break lines at the exact edge   */
 	FLV_TEXTBOX_HSCROLL          = 1 << 2,  /* Enable horizontal scrollbar     */
 	FLV_TEXTBOX_VSCROLL          = 1 << 3,  /* Enable vertical scrollbar       */
 	FLV_TEXTBOX_SINGLE_LINE      = 1 << 4,  /* Forces single-line behavior:
-	ignores Enter, Up, and Down     */
+											   ignores Enter, Up, Down,
+											   and masks out wrap/scroll flags */
 	FLV_TEXTBOX_VERTICAL_CENTER  = 1 << 5   /* Centers text vertically within
-	the viewport (useful for inputs
-	with a height > 1)              */
+											   the viewport (useful for inputs
+											   with a height > 1)              */
 } flv_textbox_flags;
 
 /*
