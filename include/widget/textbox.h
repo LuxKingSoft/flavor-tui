@@ -136,7 +136,7 @@ flv_textbox *flv_textbox_new(int width, int height, int flags);
  * flv_textbox_set_text - Replace the buffer contents.
  *
  * The provided string is copied into the internal buffer. The cursor
- * is moved to the end of the new text, and scroll offsets are reset.
+ * is moved to the start of the new text, and scroll offsets are reset.
  * The widget automatically recalculates visibility based on the new content.
  */
 void flv_textbox_set_text(flv_textbox *tb, const char *text);

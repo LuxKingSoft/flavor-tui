@@ -21,7 +21,7 @@
  * flv_visual_line - Represents a single line of text on the screen.
  *
  * start: The byte offset in the main buffer where this visual line begins.
- * len:   The number of bytes to draw for this visual line.
+ * len:   The number of codepoints to draw for this visual line.
  */
 typedef struct
 {
@@ -719,6 +719,19 @@ flv_textbox *flv_textbox_new(int width, int height, int flags)
 {
 	flv_textbox *tb = calloc(1, sizeof(*tb));
 	if (!tb) return NULL;
+
+	/*
+	 * SINGLE_LINE disables wrap and scroll behavior: the buffer is
+	 * treated as one visual line and the widget never shows scrollbars.
+	 * Mask the incompatible flags out so `tb->flags` reflects the
+	 * effective behavior and no scrollbar objects are allocated that
+	 * would never be drawn (see textbox.h).
+	 */
+	if (flags & FLV_TEXTBOX_SINGLE_LINE)
+	{
+		flags &= ~(FLV_TEXTBOX_HSCROLL | FLV_TEXTBOX_VSCROLL |
+		FLV_TEXTBOX_WORD_WRAP | FLV_TEXTBOX_LINE_WRAP);
+	}
 
 	tb->base.vt.draw = textbox_draw;
 	tb->base.vt.handle_key = textbox_handle_key;
