@@ -360,7 +360,7 @@ void flv_wait_event(flv_event *ev)
 
 	unsigned char buf[64];
 	int n = read(STDIN_FILENO, buf, sizeof(buf));
-	if (n <= 0) return;
+	if (n <= 0) { ev->type = FLV_EV_NONE; return; }
 
 	ev->type = FLV_EV_KEY;
 	ev->key = 0;
