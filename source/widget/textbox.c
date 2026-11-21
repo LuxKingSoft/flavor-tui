@@ -593,10 +593,25 @@ static int textbox_handle_key(flv_widget *base, int key)
 		if ((key == FLV_KEY_ENTER || key == FLV_KEY_LINEFEED) &&
 			(tb->flags & FLV_TEXTBOX_SINGLE_LINE)) return 1;
 
+		/*
+		 * Normalize the codepoint before the interceptor: Enter and
+		 * Linefeed are two different key codes (0x0D / 0x0A) but both
+		 * insert the same character ('\n'). The callback should see
+		 * the codepoint that will end up in the buffer, not the raw
+		 * key code, so an interceptor that checks for '\n' fires on
+		 * both.
+		 */
+		unsigned int cp_to_insert;
+		if (key == FLV_KEY_ENTER || key == FLV_KEY_LINEFEED)
+			cp_to_insert = '\n';
+		else
+			cp_to_insert = (unsigned int)key;
+
 		/* Interceptor hook */
 		if (tb->on_before_insert)
 		{
-			if (tb->on_before_insert(tb, (unsigned int)key, tb->on_before_insert_user))
+			if (tb->on_before_insert(tb, cp_to_insert,
+				tb->on_before_insert_user))
 			{
 				/* Consumed by the user callback */
 				return 1;
@@ -606,14 +621,14 @@ static int textbox_handle_key(flv_widget *base, int key)
 		char utf8_buf[5];  /* 4 UTF-8 bytes + NUL */
 		int bytes = 0;
 
-		if (key == FLV_KEY_ENTER || key == FLV_KEY_LINEFEED)
+		if (cp_to_insert == '\n')
 		{
 			utf8_buf[0] = '\n';
 			bytes = 1;
 		}
 		else
 		{
-			bytes = flv_utf8_encode((unsigned)key, utf8_buf);
+			bytes = flv_utf8_encode(cp_to_insert, utf8_buf);
 		}
 
 		if (bytes > 0)
