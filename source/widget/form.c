@@ -473,26 +473,24 @@ flv_form *flv_form_new(void)
 /*
  * flv_form_add - Append a child widget to the form.
  *
- * The first child added receives focus automatically, and
- * `focused_index` is initialized to 0. This matches the documented
- * behavior and prevents crashes when Tab is pressed before any
- * manual focus setup.
+ * Does not change focus. If the form is later focused (via
+ * flv_widget_set_focused or flv_form_focus), the first tab-stoppable
+ * child will receive focus through form_focus_first().
  */
-void flv_form_add(flv_form *f, flv_widget *child)
+flv_error flv_form_add(flv_form *f, flv_widget *child)
 {
-	if (!f || !child) return;
+	if (!f || !child) return FLV_INVALID_ARG;
 	if (f->nchildren >= f->cap)
 	{
-		f->cap = f->cap ? f->cap * 2 : 8;
-		f->children = realloc(f->children, f->cap * sizeof(flv_widget *));
+		int new_cap = f->cap ? f->cap * 2 : 8;
+		flv_widget **tmp = realloc(f->children,
+								   (size_t)new_cap * sizeof(flv_widget *));
+		if (!tmp) return FLV_NO_MEMORY;
+		f->children = tmp;
+		f->cap      = new_cap;
 	}
-	/* The first child receives focus automatically, as documented. */
-	/*if (f->nchildren == 0)
-	{
-		flv_widget_set_focused(child, 1);
-		f->focused_index = 0;
-	}*/
 	f->children[f->nchildren++] = child;
+	return FLV_OK;
 }
 
 /*

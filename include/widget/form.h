@@ -69,9 +69,16 @@ flv_form *flv_form_new(void);
 
 /*
  * flv_form_add - Append a child widget.
- * Does not take ownership. The first child added receives focus.
+ *
+ * Does not take ownership. Returns:
+ *   FLV_OK          on success
+ *   FLV_INVALID_ARG if f or child is NULL
+ *   FLV_NO_MEMORY   if the internal children array cannot grow
+ *
+ * The caller MUST check the return value:
+ * a failure leaves the form unmodified (no partial state).
  */
-void flv_form_add(flv_form *f, flv_widget *child);
+flv_error flv_form_add(flv_form *f, flv_widget *child);
 
 /*
  * flv_form_config - Set the default child margin and inter-child spacing.
