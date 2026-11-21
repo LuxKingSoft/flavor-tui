@@ -278,6 +278,7 @@ flv_layout *flv_layout_new(flv_layout_dir dir)
 
 	/* Widgets are enabled by default; calloc leaves this at 0. */
 	l->base.enabled = 1;
+	l->base.tab_stop = 1;    // containers participate to
 
 	l->dir           = dir;
 	l->child_margin  = 0;

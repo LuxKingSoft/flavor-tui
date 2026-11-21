@@ -167,6 +167,7 @@ flv_button *flv_button_new(const char *label,
 
 	/* Widgets are enabled by default; calloc leaves this at 0. */
 	b->base.enabled = 1;
+	b->base.tab_stop = 1;
 
 	b->label = strdup(label);
 

@@ -739,6 +739,8 @@ flv_textbox *flv_textbox_new(int width, int height, int flags)
 	tb->base.vt.destroy = textbox_destroy;
 
 	tb->base.enabled = 1;
+	tb->base.tab_stop = 1;  // participates in parent Tab cycles
+
 	tb->flags = flags;
 	tb->caret_char = '|';
 	tb->cap = 64;

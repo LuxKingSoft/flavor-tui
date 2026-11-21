@@ -229,6 +229,22 @@ static int button_at(const flv_window *w, int x, int y)
 	return -1;
 }
 
+static int window_next_tab_stop(const flv_window *w, int from, int dir)
+{
+	int n = w->nchildren;
+	if (n == 0) return -1;
+	int start = (from < 0) ? (dir > 0 ? -1 : 0) : from;
+
+	for (int step = 1; step <= n; step++)
+	{
+		int i = start + dir * step;
+		if (i < 0) i = n - 1;
+		if (i >= n) i = 0;
+		flv_widget *c = w->children[i];
+		if (c->tab_stop && c->enabled) return i;
+	}
+	return -1;
+}
 /* ------------------------------------------------------------------ */
 /*  Border rendering                                                   */
 /* ------------------------------------------------------------------ */
@@ -395,19 +411,19 @@ static void window_draw(flv_widget *base, flv_canvas *c)
 static void window_focus_first(flv_widget *base)
 {
 	flv_window *w = (flv_window *)base;
-	if (w->nchildren > 0) {
-		w->focused_index = 0;
-		flv_widget_set_focused(w->children[0], 1);
-	}
+	int idx = window_next_tab_stop(w, -1, +1);
+	if (idx < 0) return;
+	w->focused_index = idx;
+	flv_widget_set_focused(w->children[idx], 1);
 }
 
 static void window_focus_last(flv_widget *base)
 {
 	flv_window *w = (flv_window *)base;
-	if (w->nchildren > 0) {
-		w->focused_index = w->nchildren - 1;
-		flv_widget_set_focused(w->children[w->focused_index], 1);
-	}
+	int idx = window_next_tab_stop(w, w->nchildren, -1);
+	if (idx < 0) return;
+	w->focused_index = idx;
+	flv_widget_set_focused(w->children[idx], 1);
 }
 
 static void window_focus_clear(flv_widget *base)
@@ -438,27 +454,24 @@ static int window_handle_key(flv_widget *base, int key)
 	if (r) return 1;
 
 	if (key == flv_global_keys.focus_next) {
-		if (w->focused_index < 0) {
-			w->focused_index = 0;
-			flv_widget_set_focused(w->children[0], 1);
-			return 1;
-		}
-		/* Window is the root, so we perform wrap-around */
-		flv_widget_set_focused(w->children[w->focused_index], 0);
-		w->focused_index = (w->focused_index + 1) % w->nchildren;
-		flv_widget_set_focused(w->children[w->focused_index], 1);
+		int next = window_next_tab_stop(w, w->focused_index, +1);
+		if (next < 0) return 0;
+
+		if (w->focused_index >= 0 && w->focused_index < w->nchildren)
+			flv_widget_set_focused(w->children[w->focused_index], 0);
+		w->focused_index = next;
+		flv_widget_set_focused(w->children[next], 1);
 		return 1;
 	}
 
 	if (key == flv_global_keys.focus_prev) {
-		if (w->focused_index < 0) {
-			w->focused_index = w->nchildren - 1;
-			flv_widget_set_focused(w->children[w->focused_index], 1);
-			return 1;
-		}
-		flv_widget_set_focused(w->children[w->focused_index], 0);
-		w->focused_index = (w->focused_index - 1 + w->nchildren) % w->nchildren;
-		flv_widget_set_focused(w->children[w->focused_index], 1);
+		int prev = window_next_tab_stop(w, w->focused_index, -1);
+		if (prev < 0) return 0;
+
+		if (w->focused_index >= 0 && w->focused_index < w->nchildren)
+			flv_widget_set_focused(w->children[w->focused_index], 0);
+		w->focused_index = prev;
+		flv_widget_set_focused(w->children[prev], 1);
 		return 1;
 	}
 	return 0;
@@ -503,6 +516,7 @@ flv_window *flv_window_new(void)
 
 	/* Widgets are enabled by default; calloc leaves this at 0. */
 	w->base.enabled = 1;
+	w->base.tab_stop = 1;
 
 	w->border           = flv_border_single();
 	w->border_style     = flv_style_default();

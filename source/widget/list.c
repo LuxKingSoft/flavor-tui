@@ -323,6 +323,7 @@ flv_list *flv_list_new(void)
 
 	/* Widgets are enabled by default; calloc leaves this at 0. */
 	l->base.enabled = 1;
+	l->base.tab_stop = 1;
 
 	l->cursor         = -1;
 	l->selected       = -1;

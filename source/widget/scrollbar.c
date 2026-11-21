@@ -396,6 +396,7 @@ flv_scrollbar *flv_scrollbar_new(flv_scrollbar_orientation dir,
 
 	/* Widgets are enabled by default; calloc leaves this at 0. */
 	sb->base.enabled = 1;
+	sb->base.tab_stop = 0;  // scrollbar is never a TAB stop
 
 	sb->orientation    = dir;
 	sb->on_scroll      = cb;
