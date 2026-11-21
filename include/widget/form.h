@@ -45,7 +45,20 @@
  *   focus automatically.
  */
 
-typedef struct {
+/*
+ * flv_form_focus_fn - Callback fired when the focused child changes.
+ *
+ *   f     : the form
+ *   index : new focused index, or -1 if none
+ *   child : the focused child, or NULL if index == -1
+ *   user  : context registered with flv_form_set_on_focus_change()
+ */
+typedef struct flv_form flv_form;
+
+typedef void (*flv_form_focus_fn)(flv_form *f, int index,
+								  flv_widget *child, void *user);
+
+struct flv_form {
 	flv_widget   base;
 	flv_widget **children;
 	int          nchildren;
@@ -58,9 +71,14 @@ typedef struct {
 	int            scroll_top;
 	flv_scrollbar *scrollbar;
 
+	/* --- Focus callback and wrap policy ------------------------- */
+	flv_form_focus_fn on_focus_change;
+	void             *on_focus_change_user;
+	int               wrap_focus;   /* default 0 */
+
 	/* --- Layout configuration ------------------------------------ */
 	int            stretch_width; /* default 1 */
-} flv_form;
+};
 
 /*
  * flv_form_new - Allocate an empty form. Returns NULL on OOM.
@@ -104,5 +122,90 @@ void flv_form_set_child_margin(flv_form *f, int margin);
  * If stretch_width is 1, the align parameter is ignored.
  */
 void flv_form_set_stretch(flv_form *f, int stretch_width);
+
+/* --- Focus control ---------------------------------------------- */
+
+/*
+ * flv_form_focus - Move focus to the child at `index`.
+ *
+ * index == -1 clears focus (no child focused).
+ * Does NOT require child->tab_stop; programmatic focus bypasses the
+ * Tab-navigation filter on purpose (a caller focusing a read-only
+ * status field is legitimate).
+ *
+ * Calls ensure_visible() so the new child is scrolled into view, and
+ * fires on_focus_change.
+ *
+ * Returns FLV_INVALID_ARG if f is NULL or index is out of range.
+ */
+flv_error flv_form_focus(flv_form *f, int index);
+
+/*
+ * flv_form_get_focused - Return the focused child index, or -1.
+ *
+ * Robust against external flv_widget_set_focused() calls: if
+ * f->focused_index points to a child whose focused flag was cleared
+ * behind our back, the function recomputes and returns the child
+ * that actually has focused == 1, or -1.
+ */
+int flv_form_get_focused(const flv_form *f);
+
+/*
+ * flv_form_focus_next / flv_form_focus_prev - Step focus by one
+ * tab-stoppable child.
+ *
+ * Honors tab_stop and enabled. If wrap_focus is enabled (see
+ * flv_form_set_wrap_focus) the step wraps within the form; otherwise
+ * it returns FLV_END at the boundary and the parent container is
+ * expected to handle the transition.
+ */
+flv_error flv_form_focus_next(flv_form *f);
+flv_error flv_form_focus_prev(flv_form *f);
+
+/*
+ * flv_form_set_wrap_focus - Enable wrap-around inside the form.
+ *
+ *   0 (default): Tab on the last child returns FLV_END; the parent
+ *                window is expected to wrap.
+ *   1          : Tab on the last child jumps back to the first one.
+ *
+ * Use 1 when the form is the root container (no parent window).
+ */
+void flv_form_set_wrap_focus(flv_form *f, int wrap);
+
+/*
+ * flv_form_set_on_focus_change - Register a focus-change callback.
+ *
+ * Passing NULL removes it. Fired by:
+ *   - flv_form_focus()
+ *   - form_handle_key() on Tab / Shift-Tab
+ *   - form_handle_mouse() on click-to-focus
+ *   - flv_form_remove_child() / flv_form_clear()
+ *   - form_focus_first() / form_focus_last()
+ */
+void flv_form_set_on_focus_change(flv_form *f,
+								  flv_form_focus_fn cb, void *user);
+
+/* --- Dynamic children ------------------------------------------- */
+
+/*
+ * flv_form_remove_child - Remove `child` from the form.
+ *
+ * Clears the child's focus flag if it was focused (does NOT destroy it:
+ * the caller still owns every widget).
+ *
+ * Returns:
+ *   FLV_OK          removed
+ *   FLV_INVALID_ARG f or child is NULL, or child is not in the form
+ */
+flv_error flv_form_remove_child(flv_form *f, flv_widget *child);
+
+/*
+ * flv_form_clear - Remove every child.
+ *
+ * Clears focus on the focused child, resets scroll_top, and fires
+ * on_focus_change with index == -1. Does NOT destroy the children.
+ */
+void flv_form_clear(flv_form *f);
 
 #endif /* FLAVOR_FORM_H */

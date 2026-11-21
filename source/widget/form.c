@@ -1,6 +1,7 @@
 #include "widget/form.h"
 #include "event/keys.h"
 #include <stdlib.h>
+#include <string.h>
 
 /*
  * form.c - Implementation of the vertical form container with scrolling.
@@ -216,24 +217,65 @@ static void form_draw(flv_widget *base, flv_canvas *c)
 	}
 }
 
+/*
+ * form_next_tab_stop - Find the next child (index) that participates
+ * in Tab navigation.
+ *
+ *   from : current index, or -1 if none
+ *   dir  : +1 forward, -1 backward
+ *
+ * Skips children with tab_stop == 0 or enabled == 0.
+ * Returns -1 if no such child exists in the requested direction.
+ * Does NOT wrap: wrap-around is handled by the caller (window, or
+ * form if wrap_focus is set — Bloque 2).
+ */
+static int form_next_tab_stop(const flv_form *f, int from, int dir)
+{
+	int n = f->nchildren;
+	if (n == 0) return -1;
+
+	int start = (from < 0) ? (dir > 0 ? -1 : n) : from;
+
+	for (int step = 1; step <= n; step++)
+	{
+		int i = start + dir * step;
+		if (i < 0 || i >= n) return -1;
+		flv_widget *c = f->children[i];
+		if (c->tab_stop && c->enabled) return i;
+	}
+	return -1;
+}
+
+static void form_emit_focus_change(flv_form *f)
+{
+	if (!f || !f->on_focus_change) return;
+	flv_widget *child = (f->focused_index >= 0 &&
+	f->focused_index < f->nchildren)
+	? f->children[f->focused_index] : NULL;
+	f->on_focus_change(f, f->focused_index, child,
+					   f->on_focus_change_user);
+}
+
 static void form_focus_first(flv_widget *base)
 {
 	flv_form *f = (flv_form *)base;
-	if (f->nchildren > 0) {
-		f->focused_index = 0;
-		flv_widget_set_focused(f->children[0], 1);
-		ensure_visible(f);
-	}
+	int idx = form_next_tab_stop(f, -1, +1);
+	if (idx < 0) return;
+	f->focused_index = idx;
+	flv_widget_set_focused(f->children[idx], 1);
+	ensure_visible(f);
+	form_emit_focus_change(f);
 }
 
 static void form_focus_last(flv_widget *base)
 {
 	flv_form *f = (flv_form *)base;
-	if (f->nchildren > 0) {
-		f->focused_index = f->nchildren - 1;
-		flv_widget_set_focused(f->children[f->focused_index], 1);
-		ensure_visible(f);
-	}
+	int idx = form_next_tab_stop(f, f->nchildren, -1);
+	if (idx < 0) return;
+	f->focused_index = idx;
+	flv_widget_set_focused(f->children[idx], 1);
+	ensure_visible(f);
+	form_emit_focus_change(f);
 }
 
 static void form_focus_clear(flv_widget *base)
@@ -243,6 +285,7 @@ static void form_focus_clear(flv_widget *base)
 		flv_widget_set_focused(f->children[f->focused_index], 0);
 	}
 }
+
 /*
  * form_handle_key - Process keyboard input.
  *
@@ -268,39 +311,35 @@ static int form_handle_key(flv_widget *base, int key)
 
 	if (key == flv_global_keys.focus_next)
 	{
-		if (f->focused_index < 0)
-		{
-			f->focused_index = 0;
-			flv_widget_set_focused(f->children[0], 1);
-			ensure_visible(f);
-			return 1;
-		}
-		if (f->focused_index >= f->nchildren - 1)
-			return 0;
+		int next = form_next_tab_stop(f, f->focused_index, +1);
+		if (next < 0 && f->wrap_focus)
+			next = form_next_tab_stop(f, -1, +1);
+		if (next < 0) return 0;   /* no wrap here; parent window wraps */
 
-		flv_widget_set_focused(f->children[f->focused_index], 0);
-		f->focused_index++;
-		flv_widget_set_focused(f->children[f->focused_index], 1);
+		if (f->focused_index >= 0 && f->focused_index < f->nchildren)
+			flv_widget_set_focused(f->children[f->focused_index], 0);
+
+		f->focused_index = next;
+		flv_widget_set_focused(f->children[next], 1);
 		ensure_visible(f);
+		form_emit_focus_change(f);
 		return 1;
 	}
 
 	if (key == flv_global_keys.focus_prev)
 	{
-		if (f->focused_index < 0)
-		{
-			f->focused_index = f->nchildren - 1;
-			flv_widget_set_focused(f->children[f->focused_index], 1);
-			ensure_visible(f);
-			return 1;
-		}
-		if (f->focused_index <= 0)
-			return 0;
+		int prev = form_next_tab_stop(f, f->focused_index, -1);
+		if (prev < 0 && f->wrap_focus)
+			prev = form_next_tab_stop(f, f->nchildren, -1);
+		if (prev < 0) return 0;
 
-		flv_widget_set_focused(f->children[f->focused_index], 0);
-		f->focused_index--;
-		flv_widget_set_focused(f->children[f->focused_index], 1);
+		if (f->focused_index >= 0 && f->focused_index < f->nchildren)
+			flv_widget_set_focused(f->children[f->focused_index], 0);
+
+		f->focused_index = prev;
+		flv_widget_set_focused(f->children[prev], 1);
 		ensure_visible(f);
+		form_emit_focus_change(f);
 		return 1;
 	}
 	/* Handle scrolling if the child didn't consume the key */
@@ -404,6 +443,7 @@ static int form_handle_mouse(flv_widget *base, flv_mouse_event ev, int x, int y)
 					}
 					f->focused_index = i;
 					flv_widget_set_focused(f->children[i], 1);
+					form_emit_focus_change(f);
 				}
 				break;
 			}
@@ -444,13 +484,19 @@ flv_form *flv_form_new(void)
 	f->base.vt.draw         = form_draw;
 	f->base.vt.handle_key   = form_handle_key;
 	f->base.vt.handle_mouse = form_handle_mouse;
-	f->base.vt.focus_first = form_focus_first;
-	f->base.vt.focus_last  = form_focus_last;
-	f->base.vt.focus_clear = form_focus_clear;
+	f->base.vt.focus_first  = form_focus_first;
+	f->base.vt.focus_last   = form_focus_last;
+	f->base.vt.focus_clear  = form_focus_clear;
 	f->base.vt.destroy      = form_destroy;
 
+	/* Focus */
+	f->wrap_focus            = 0;
+	f->on_focus_change       = NULL;
+	f->on_focus_change_user  = NULL;
+
 	/* Widgets are enabled by default; calloc leaves this at 0. */
-	f->base.enabled = 1;
+	f->base.enabled  = 1;
+	f->base.tab_stop = 1;   /* containers participate in parent Tab cycles */
 
 	f->child_margin  = 0;   /* default: no margin beyond children's own */
 	f->spacing       = 1;
@@ -519,4 +565,117 @@ void flv_form_set_stretch(flv_form *f, int stretch_width)
 {
 	if (!f) return;
 	f->stretch_width = stretch_width;
+}
+
+flv_error flv_form_focus(flv_form *f, int index)
+{
+	if (!f) return FLV_INVALID_ARG;
+	if (index < -1 || index >= f->nchildren) return FLV_INVALID_ARG;
+	if (index == f->focused_index)
+	{
+		if (index < 0) return FLV_OK;
+		if (f->children[index]->focused) return FLV_OK;
+		/* stale: falls to really refocus */
+	}
+
+	if (f->focused_index >= 0 && f->focused_index < f->nchildren)
+		flv_widget_set_focused(f->children[f->focused_index], 0);
+
+	f->focused_index = index;
+
+	if (index >= 0)
+	{
+		flv_widget_set_focused(f->children[index], 1);
+		ensure_visible(f);
+	}
+
+	form_emit_focus_change(f);
+	return FLV_OK;
+}
+
+int flv_form_get_focused(const flv_form *f)
+{
+	if (!f) return -1;
+	if (f->focused_index >= 0 && f->focused_index < f->nchildren)
+	{
+		if (f->children[f->focused_index]->focused)
+			return f->focused_index;
+	}
+	/* Recompute if f->focused_index is stale */
+	for (int i = 0; i < f->nchildren; i++)
+	{
+		if (f->children[i]->focused) return i;
+	}
+	return -1;
+}
+
+static flv_error form_focus_step(flv_form *f, int dir)
+{
+	if (!f) return FLV_INVALID_ARG;
+
+	int next = form_next_tab_stop(f, f->focused_index, dir);
+	if (next < 0 && f->wrap_focus)
+		next = form_next_tab_stop(f, dir > 0 ? -1 : f->nchildren, dir);
+	if (next < 0) return FLV_END;
+
+	return flv_form_focus(f, next);
+}
+
+flv_error flv_form_focus_next(flv_form *f) { return form_focus_step(f, +1); }
+flv_error flv_form_focus_prev(flv_form *f) { return form_focus_step(f, -1); }
+
+void flv_form_set_wrap_focus(flv_form *f, int wrap)
+{
+	if (!f) return;
+	f->wrap_focus = wrap ? 1 : 0;
+}
+
+void flv_form_set_on_focus_change(flv_form *f,
+								  flv_form_focus_fn cb, void *user)
+{
+	if (!f) return;
+	f->on_focus_change      = cb;
+	f->on_focus_change_user = user;
+}
+
+flv_error flv_form_remove_child(flv_form *f, flv_widget *child)
+{
+	if (!f || !child) return FLV_INVALID_ARG;
+
+	int idx = -1;
+	for (int i = 0; i < f->nchildren; i++)
+		if (f->children[i] == child) { idx = i; break; }
+
+	if (idx < 0) return FLV_INVALID_ARG;
+
+	int was_focused = (idx == f->focused_index);
+	if (child->focused) flv_widget_set_focused(child, 0);
+
+	memmove(&f->children[idx], &f->children[idx + 1],
+			(size_t)(f->nchildren - idx - 1) * sizeof(flv_widget *));
+	f->nchildren--;
+
+	if (was_focused)
+	{
+		f->focused_index = -1;
+		ensure_visible(f);
+		form_emit_focus_change(f);
+	}
+	else if (f->focused_index > idx)
+	{
+		f->focused_index--;
+	}
+	return FLV_OK;
+}
+
+void flv_form_clear(flv_form *f)
+{
+	if (!f) return;
+	for (int i = 0; i < f->nchildren; i++)
+		if (f->children[i]->focused)
+			flv_widget_set_focused(f->children[i], 0);
+	f->nchildren     = 0;
+	f->focused_index = -1;
+	f->scroll_top    = 0;
+	form_emit_focus_change(f);
 }
