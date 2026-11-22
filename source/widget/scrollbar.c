@@ -336,7 +336,7 @@ static int scrollbar_handle_mouse(flv_widget *base, flv_mouse_event ev,
 				return 1;
 			}
 			/* Click below the thumb: page down. */
-			if (y > thumb_r.y + thumb_r.h)
+			if (y >= thumb_r.y + thumb_r.h)
 			{
 				int n = sb->offset + delta;
 				if (n > max_offset) n = max_offset;
@@ -362,7 +362,7 @@ static int scrollbar_handle_mouse(flv_widget *base, flv_mouse_event ev,
 				if (sb->on_scroll) sb->on_scroll(sb->on_scroll_user, n);
 				return 1;
 			}
-			if (x > thumb_r.x + thumb_r.w)
+			if (x >= thumb_r.x + thumb_r.w)
 			{
 				int n = sb->offset + delta; if (n > max_offset) n = max_offset;
 				if (sb->on_scroll) sb->on_scroll(sb->on_scroll_user, n);
