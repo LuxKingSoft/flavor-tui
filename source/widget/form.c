@@ -688,3 +688,59 @@ void flv_form_clear(flv_form *f)
 	f->scroll_top    = 0;
 	form_emit_focus_change(f);
 }
+
+flv_error flv_form_set_validity(flv_form *f,
+								flv_validity_scope scope,
+								flv_widget_type type,
+								flv_widget *widget,
+								flv_validity severity,
+								const char *message)
+{
+	if (!f) return FLV_INVALID_ARG;
+	flv_widget *self = (flv_widget *)f;
+
+	switch (scope)
+	{
+		case FLV_VALIDITY_SELF:
+			flv_widget_set_validity(self, severity, message);
+			return FLV_OK;
+
+		case FLV_VALIDITY_ONE:
+			if (!widget) return FLV_INVALID_ARG;
+			/*
+			 * Optional: verify `widget` is a descendant of f.
+			 * For v1 we accept any widget to keep the API cheap;
+			 * if you want strict ownership, walk f with
+			 * FLV_FIND_RECURSE | FLV_WIDGET_TYPE_ANY and check
+			 * membership before applying. Costs O(n) per call.
+			 */
+			flv_widget_set_validity(widget, severity, message);
+			return FLV_OK;
+
+		case FLV_VALIDITY_BY_TYPE:
+		{
+			if (type == FLV_WIDGET_TYPE_UNKNOWN) return FLV_INVALID_ARG;
+			flv_widget **matches;
+			int n = flv_widget_find_by_type(self, type,
+											FLV_FIND_RECURSE, &matches);
+			if (n < 0) return FLV_NO_MEMORY;
+			for (int i = 0; i < n; i++)
+				flv_widget_set_validity(matches[i], severity, message);
+			free(matches);
+			return FLV_OK;
+		}
+
+		case FLV_VALIDITY_ALL:
+		{
+			flv_widget **matches;
+			int n = flv_widget_find_by_type(self, FLV_WIDGET_TYPE_ANY,
+											FLV_FIND_RECURSE, &matches);
+			if (n < 0) return FLV_NO_MEMORY;
+			for (int i = 0; i < n; i++)
+				flv_widget_set_validity(matches[i], severity, message);
+			free(matches);
+			return FLV_OK;
+		}
+	}
+	return FLV_INVALID_ARG;
+}

@@ -208,4 +208,49 @@ flv_error flv_form_remove_child(flv_form *f, flv_widget *child);
  */
 void flv_form_clear(flv_form *f);
 
+/*
+ * flv_validity_scope - What subset of the form gets the validity update.
+ */
+typedef enum {
+	FLV_VALIDITY_SELF = 0,   /* the form widget itself               */
+	FLV_VALIDITY_ALL,        /* every descendant (recursive)         */
+	FLV_VALIDITY_BY_TYPE,    /* every descendant of a given type     */
+	FLV_VALIDITY_ONE         /* exactly one child (`widget` arg)     */
+} flv_validity_scope;
+
+/*
+ * flv_form_set_validity - Apply a validity state to one or more widgets.
+ *
+ * Scope determines the target set:
+ *   FLV_VALIDITY_SELF      : only the form's base widget.
+ *                            Useful for "the form as a whole is
+ *                            invalid" banners.
+ *   FLV_VALIDITY_ALL       : every descendant (recursive), including
+ *                            nested containers and their leaves.
+ *   FLV_VALIDITY_BY_TYPE   : every descendant whose type matches
+ *                            `type` (e.g. all textboxes). `type`
+ *                            may be FLV_WIDGET_TYPE_ANY to mean "all
+ *                            non-container widgets" (skip forms/
+ *                            layouts/windows).
+ *   FLV_VALIDITY_ONE       : exactly `widget`. It does not need to
+ *                            be a direct child; any descendant is
+ *                            accepted. Pass NULL for SELF or OTHER
+ *                            scopes.
+ *
+ * `severity` and `message` are forwarded to flv_widget_set_validity()
+ * on each match. Pass FLV_VALID_NONE + NULL to clear.
+ *
+ * Returns:
+ *   FLV_OK          applied
+ *   FLV_INVALID_ARG f is NULL, or scope is ONE and widget is NULL,
+ *                   or scope is BY_TYPE and type is UNKNOWN
+ *   FLV_NO_MEMORY   internal query failed (OOM)
+ *
+ * Note: `type` is ignored for scopes other than FLV_VALIDITY_BY_TYPE;
+ * `widget` is ignored for scopes other than FLV_VALIDITY_ONE.
+ */
+flv_error flv_form_set_validity(flv_form *f, flv_validity_scope scope,
+								flv_widget_type type, flv_widget *widget,
+								flv_validity severity, const char *message);
+
 #endif /* FLAVOR_FORM_H */
