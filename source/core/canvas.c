@@ -96,6 +96,18 @@ flv_error flv_canvas_put(flv_canvas *c, int x, int y, unsigned cp, flv_style s)
 	/* Secondary bounds check (safety net against bad rects) */
 	if (idx >= 0 && idx < c->width * c->height)
 	{
+		/*
+		 * FLV_COLOR_TRANSPARENT means "do not touch the existing
+		 * background". Resolve it here so the renderer never sees
+		 * the sentinel and no other layer has to know about it.
+		 *
+		 * Note: fg and attrs are always taken from `s`; only bg is
+		 * inherited. This lets a widget change text color and
+		 * attributes while leaving the background untouched.
+		 */
+		if (s.bg == FLV_COLOR_TRANSPARENT)
+			s.bg = c->cells[idx].style.bg;
+
 		c->cells[idx].ch = cp;
 		c->cells[idx].style = s;
 	}

@@ -52,6 +52,24 @@ typedef enum {
 #define FLV_COLOR_DEFAULT (-1)
 
 /*
+ * FLV_COLOR_TRANSPARENT - Sentinel meaning "keep whatever color is
+ * already in the cell".
+ *
+ * Only meaningful for the bg component of a style passed to
+ * flv_canvas_put() / flv_canvas_fill() / flv_canvas_text().
+ * It lets a widget draw characters without overwriting the
+ * background that a parent container already painted, which is what
+ * static-text widgets need to blend into their surroundings
+ * (equivalent to an inline element in HTML whose background wraps
+ * only the text, not the whole line).
+ *
+ * Resolved inside flv_canvas_put(); the renderer never sees it.
+ * Ignored by flv_style_default() and by anything that does not go
+ * through the canvas write path.
+ */
+#define FLV_COLOR_TRANSPARENT (-2)
+
+/*
  * flv_style - Combination of foreground color, background color, and
  *             text attributes.
  *
