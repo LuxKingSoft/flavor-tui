@@ -403,7 +403,7 @@ static void textbox_draw(flv_widget *base, flv_canvas *c)
 		textbox_get_cursor_visual(tb, lines, count, &cx_v, &cy_v);
 	}
 
-	flv_style text_style = flv_style_make(state->bg.fg, state->bg.bg, 0);
+	flv_style text_style = state->bg;
 
 	/* Draw the text and the caret */
 	for (int i = 0; i < text_h - start_y; i++)
