@@ -51,3 +51,54 @@ void flv_widget_set_mouse_capture(flv_widget *w)
 {
 	g_mouse_capture = w;
 }
+
+static int find_collect(flv_widget *w, flv_widget_type type,
+						flv_widget ***array, int *count, int *cap)
+{
+	if (type == FLV_WIDGET_TYPE_ANY || w->type == type)
+	{
+		if (*count >= *cap)
+		{
+			int ncap = *cap ? *cap * 2 : 8;
+			flv_widget **tmp = realloc(*array,
+									   (size_t)ncap * sizeof(flv_widget *));
+			if (!tmp) return -1;
+			*array = tmp;
+			*cap = ncap;
+		}
+		(*array)[(*count)++] = w;
+	}
+	return 0;
+}
+
+static int find_walk(flv_widget *w, flv_widget_type type, flv_find_mode mode,
+					 flv_widget ***array, int *count, int *cap)
+{
+	flv_widget **children;
+	int n = flv_widget_get_children(w, &children);
+	for (int i = 0; i < n; i++)
+	{
+		flv_widget *c = children[i];
+		if (find_collect(c, type, array, count, cap) < 0) return -1;
+		if (mode == FLV_FIND_RECURSE)
+		{
+			if (find_walk(c, type, mode, array, count, cap) < 0) return -1;
+		}
+	}
+	return 0;
+}
+
+int flv_widget_find_by_type(flv_widget *root, flv_widget_type type,
+							flv_find_mode mode, flv_widget ***out_array)
+{
+	if (!root || !out_array) return -1;
+	*out_array = NULL;
+	int count = 0, cap = 0;
+	if (find_walk(root, type, mode, out_array, &count, &cap) < 0)
+	{
+		free(*out_array);
+		*out_array = NULL;
+		return -1;
+	}
+	return count;
+}

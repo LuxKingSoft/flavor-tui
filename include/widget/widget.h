@@ -501,4 +501,56 @@ static inline flv_style flv_widget_get_border_color(flv_widget *w)
 	return c;
 }
 
+static inline flv_widget_type flv_widget_get_type(const flv_widget *w)
+{
+	return w ? w->type : FLV_WIDGET_TYPE_UNKNOWN;
+}
+
+static inline int flv_widget_get_children(const flv_widget *w,
+										  flv_widget ***out_children)
+{
+	if (out_children) *out_children = NULL;
+	if (w && w->vt.get_children)
+		return w->vt.get_children(w, out_children);
+	return 0;
+}
+
+/*
+ * flv_find_mode - Controls the traversal of flv_widget_find_by_type.
+ */
+typedef enum {
+	FLV_FIND_DIRECT  = 0,   /* direct children only          */
+	FLV_FIND_RECURSE = 1    /* all descendants (like HTML's
+	getElementsByTagName)         */
+} flv_find_mode;
+
+/*
+ * flv_widget_find_by_type - Find descendants of a given widget type.
+ *
+ * Matches only descendants, not `root` itself (same convention as
+ * HTML's getElementsByTagName: the element calling the query is not
+ * included in the result, even if it matches the type).
+ *
+ * `type == FLV_WIDGET_TYPE_ANY` matches every descendant.
+ *
+ * On success, `*out_array` points to a malloc()'d array of
+ * flv_widget* with `retval` elements. The caller frees the array
+ * with free(); the widgets themselves are owned by their parents.
+ *
+ * On failure (OOM, invalid args), returns -1 and sets *out_array
+ * to NULL.
+ *
+ * Example:
+ *     flv_widget **textboxes;
+ *     int n = flv_widget_find_by_type((flv_widget *)form,
+ *                                     FLV_WIDGET_TYPE_TEXTBOX,
+ *                                     FLV_FIND_RECURSE,
+ *                                     &textboxes);
+ *     for (int i = 0; i < n; i++)
+ *         flv_widget_set_validity(textboxes[i], FLV_VALID_ERROR, "x");
+ *     free(textboxes);
+ */
+int flv_widget_find_by_type(flv_widget *root, flv_widget_type type,
+							flv_find_mode mode, flv_widget ***out_array);
+
 #endif /* FLAVOR_WIDGET_H */
