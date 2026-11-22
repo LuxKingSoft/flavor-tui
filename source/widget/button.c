@@ -160,9 +160,11 @@ flv_button *flv_button_new(const char *label,
 	flv_button *b = calloc(1, sizeof(*b));
 	if (!b) return NULL;
 
+	b->base.type            = FLV_WIDGET_TYPE_BUTTON;
 	b->base.vt.draw         = button_draw;
 	b->base.vt.handle_key   = button_handle_key;
 	b->base.vt.handle_mouse = button_handle_mouse;
+	b->base.vt.get_children = NULL;
 	b->base.vt.destroy      = button_destroy;
 
 	/* Widgets are enabled by default; calloc leaves this at 0. */

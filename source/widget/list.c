@@ -316,9 +316,11 @@ flv_list *flv_list_new(void)
 	flv_list *l = calloc(1, sizeof(*l));
 	if (!l) return NULL;
 
+	l->base.type            = FLV_WIDGET_TYPE_LIST;
 	l->base.vt.draw         = list_draw;
 	l->base.vt.handle_key   = list_handle_key;
 	l->base.vt.handle_mouse = list_handle_mouse;
+	l->base.vt.get_children = NULL;
 	l->base.vt.destroy      = list_destroy;
 
 	/* Widgets are enabled by default; calloc leaves this at 0. */

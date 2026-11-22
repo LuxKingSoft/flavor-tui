@@ -45,9 +45,10 @@
 #define GLYPH_RESTORE       0x25A3   /* ▣ */
 #define GLYPH_CLOSE         0x2715   /* ✕ */
 
-/* Forward declaration: used in flv_window_new() before its body. */
+/* Forward declarations: used in flv_window_new() before its body. */
 static int window_handle_mouse(flv_widget *base, flv_mouse_event ev,
 							   int x, int y);
+static int window_get_children(const flv_widget *self, flv_widget ***out);
 
 /*
  * draw_text_clipped - Draw a UTF-8 string, clipping to `max_w`.
@@ -506,9 +507,11 @@ flv_window *flv_window_new(void)
 	flv_window *w = calloc(1, sizeof(*w));
 	if (!w) return NULL;
 
+	w->base.type            = FLV_WIDGET_TYPE_WINDOW;
 	w->base.vt.draw         = window_draw;
 	w->base.vt.handle_key   = window_handle_key;
 	w->base.vt.handle_mouse = window_handle_mouse;
+	w->base.vt.get_children = window_get_children;
 	w->base.vt.focus_first  = window_focus_first;
 	w->base.vt.focus_last   = window_focus_last;
 	w->base.vt.focus_clear  = window_focus_clear;
@@ -820,4 +823,11 @@ int flv_window_is_maximized(const flv_window *w)
 int flv_window_is_closed(const flv_window *w)
 {
 	return w ? w->closed : 0;
+}
+
+static int window_get_children(const flv_widget *self, flv_widget ***out)
+{
+	const flv_window *w = (const flv_window *)self;
+	if (out) *out = w->children;
+	return w->nchildren;
 }

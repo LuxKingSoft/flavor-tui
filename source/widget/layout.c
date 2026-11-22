@@ -260,6 +260,13 @@ static void layout_destroy(flv_widget *base)
 	free(l);
 }
 
+static int layout_get_children(const flv_widget *self, flv_widget ***out)
+{
+	const flv_layout *l = (const flv_layout *)self;
+	if (out) *out = l->children;
+	return l->nchildren;
+}
+
 /*
  * flv_layout_new - Allocate and initialize a new layout.
  */
@@ -268,9 +275,11 @@ flv_layout *flv_layout_new(flv_layout_dir dir)
 	flv_layout *l = calloc(1, sizeof(*l));
 	if (!l) return NULL;
 
+	l->base.type            = FLV_WIDGET_TYPE_LAYOUT;
 	l->base.vt.draw         = layout_draw;
 	l->base.vt.handle_key   = layout_handle_key;
 	l->base.vt.handle_mouse = layout_handle_mouse;
+	l->base.vt.get_children = layout_get_children;
 	l->base.vt.focus_first  = layout_focus_first;
 	l->base.vt.focus_last   = layout_focus_last;
 	l->base.vt.focus_clear  = layout_focus_clear;

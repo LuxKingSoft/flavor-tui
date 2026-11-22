@@ -473,6 +473,13 @@ static void form_destroy(flv_widget *base)
 	free(f);
 }
 
+static int form_get_children(const flv_widget *self, flv_widget ***out)
+{
+	const flv_form *f = (const flv_form *)self;
+	if (out) *out = f->children;
+	return f->nchildren;
+}
+
 /*
  * flv_form_new - Allocate and initialize an empty form.
  */
@@ -481,9 +488,11 @@ flv_form *flv_form_new(void)
 	flv_form *f = calloc(1, sizeof(*f));
 	if (!f) return NULL;
 
+	f->base.type            = FLV_WIDGET_TYPE_FORM;
 	f->base.vt.draw         = form_draw;
 	f->base.vt.handle_key   = form_handle_key;
 	f->base.vt.handle_mouse = form_handle_mouse;
+	f->base.vt.get_children = form_get_children;
 	f->base.vt.focus_first  = form_focus_first;
 	f->base.vt.focus_last   = form_focus_last;
 	f->base.vt.focus_clear  = form_focus_clear;

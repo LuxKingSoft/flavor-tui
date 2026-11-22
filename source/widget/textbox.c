@@ -748,10 +748,12 @@ flv_textbox *flv_textbox_new(int width, int height, int flags)
 		FLV_TEXTBOX_WORD_WRAP | FLV_TEXTBOX_LINE_WRAP);
 	}
 
-	tb->base.vt.draw = textbox_draw;
-	tb->base.vt.handle_key = textbox_handle_key;
+	tb->base.type            = FLV_WIDGET_TYPE_TEXTBOX;
+	tb->base.vt.draw         = textbox_draw;
+	tb->base.vt.handle_key   = textbox_handle_key;
 	tb->base.vt.handle_mouse = textbox_handle_mouse;
-	tb->base.vt.destroy = textbox_destroy;
+	tb->base.vt.get_children = NULL;
+	tb->base.vt.destroy      = textbox_destroy;
 
 	tb->base.enabled = 1;
 	tb->base.tab_stop = 1;  // participates in parent Tab cycles

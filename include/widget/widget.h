@@ -127,6 +127,27 @@ typedef enum {
 } flv_validity;
 
 /*
+ * flv_widget_type - Identity tag for widget filtering.
+ *
+ * Every concrete widget sets its own type in its constructor.
+ * The enum is closed for built-in widgets; FLV_WIDGET_TYPE_UNKNOWN
+ * is the value for user-defined widgets that do not fit any case
+ * (they can still be found via FLV_WIDGET_TYPE_ANY).
+ */
+typedef enum {
+	FLV_WIDGET_TYPE_UNKNOWN = 0,
+	FLV_WIDGET_TYPE_WINDOW,
+	FLV_WIDGET_TYPE_FORM,
+	FLV_WIDGET_TYPE_LAYOUT,
+	FLV_WIDGET_TYPE_BUTTON,
+	FLV_WIDGET_TYPE_TEXTBOX,
+	FLV_WIDGET_TYPE_TEXT,
+	FLV_WIDGET_TYPE_LIST,
+	FLV_WIDGET_TYPE_SCROLLBAR,
+	FLV_WIDGET_TYPE_ANY       /* pseudo-type: match any (for filtering) */
+} flv_widget_type;
+
+/*
  * flv_widget_event_fn - Common signature of all widget event system callbacks.
  */
 typedef void (*flv_widget_event_fn)(flv_widget *self, void *user);
@@ -160,13 +181,33 @@ typedef struct flv_widget_vtable {
 	int   (*handle_key)  (flv_widget *self, int key);
 	int   (*handle_mouse)(flv_widget *self, flv_mouse_event ev,
 						  int x, int y);
+
 	void  (*focus_first) (flv_widget *self);
 	void  (*focus_last)  (flv_widget *self);
 	void  (*focus_clear) (flv_widget *self);
+
+	/*
+	 * get_children:
+	 *   Return the user-added children of this widget.
+	 *
+	 *   Containers (window, form, layout) expose their `children[]` array.
+	 *   Leaf widgets return 0 / NULL.
+	 *
+	 *   Internal widgets (a textbox's scrollbars, a list's scrollbar,
+	 *   a form's scrollbar) are NOT exposed: they are implementation
+	 *   details, not logical descendants. Do not include them.
+	 *
+	 *   The returned pointer is owned by the widget; do not free.
+	 *   It is valid until the next add/remove operation.
+	 */
+	int (*get_children)(const flv_widget *self, flv_widget ***out_children);
+
 	void  (*destroy)     (flv_widget *self);
 } flv_widget_vtable;
 
 struct flv_widget {
+	flv_widget_type   type;
+
 	flv_widget_vtable vt;
 	flv_rect          rect;     /* absolute screen position and size     */
 	int               focused;  /* 0 = not focused, nonzero = focused    */

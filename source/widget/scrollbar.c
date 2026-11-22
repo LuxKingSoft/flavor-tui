@@ -390,8 +390,10 @@ flv_scrollbar *flv_scrollbar_new(flv_scrollbar_orientation dir,
 	flv_scrollbar *sb = calloc(1, sizeof(*sb));
 	if (!sb) return NULL;
 
+	sb->base.type            = FLV_WIDGET_TYPE_SCROLLBAR;
 	sb->base.vt.draw         = scrollbar_draw;
 	sb->base.vt.handle_mouse = scrollbar_handle_mouse;
+	sb->base.vt.get_children = NULL;
 	sb->base.vt.destroy      = scrollbar_destroy;
 
 	/* Widgets are enabled by default; calloc leaves this at 0. */
