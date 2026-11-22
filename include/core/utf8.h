@@ -38,6 +38,8 @@ unsigned flv_utf8_decode_next(const char **str);
  */
 int flv_utf8_strlen(const char *str);
 
+int flv_utf8_strlen_n(const char *str, int max_bytes);
+
 /*
  * flv_utf8_skip_n - Skip `n` visual characters.
  *

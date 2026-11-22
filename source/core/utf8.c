@@ -76,6 +76,19 @@ int flv_utf8_strlen(const char *str)
 	return n;
 }
 
+int flv_utf8_strlen_n(const char *str, int max_bytes)
+{
+	int n = 0;
+	const char *p = str;
+	const char *end = str + max_bytes;
+	while (p < end && *p)
+	{
+		flv_utf8_decode_next(&p);
+		n++;
+	}
+	return n;
+}
+
 /*
  * flv_utf8_skip_n - Skip `n` visual characters.
  *
