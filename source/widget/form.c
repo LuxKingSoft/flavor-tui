@@ -33,7 +33,7 @@
  */
 static void form_get_inner(const flv_form *f, int *x, int *y, int *w, int *h)
 {
-	flv_widget_state *state = flv_widget_get_state((flv_widget *)f);
+	const flv_widget_state *state = flv_widget_get_state((flv_widget *)f);
 	int bw = state->border.enabled ? 1 : 0;
 	*x = f->base.rect.x + bw;
 	*y = f->base.rect.y + bw;
@@ -145,7 +145,7 @@ static void form_draw(flv_widget *base, flv_canvas *c)
 	flv_rect r = f->base.rect;
 	if (r.w <= 0 || r.h <= 0) return;
 
-	flv_widget_state *state = flv_widget_get_state(base);
+	const flv_widget_state *state = flv_widget_get_state(base);
 
 	flv_canvas_fill(c, r, ' ', state->bg);
 

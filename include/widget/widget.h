@@ -278,7 +278,7 @@ static inline int flv_widget_handle_key(flv_widget *w, int key)
  * flv_widget_get_state - Returns the active visual state based on
  * focus and hover status.
  */
-static inline flv_widget_state *flv_widget_get_state(flv_widget *w)
+static inline const flv_widget_state *flv_widget_get_state(const flv_widget *w)
 {
 	if (!w->enabled) return &w->theme.disabled;
 	if (w->focused)  return &w->theme.focused;
@@ -450,7 +450,7 @@ static inline const char *flv_widget_get_validity_message(const flv_widget *w)
  */
 static inline flv_style flv_widget_get_border_color(flv_widget *w)
 {
-	flv_widget_state *s = flv_widget_get_state(w);
+	const flv_widget_state *s = flv_widget_get_state(w);
 	flv_style c = s->border_color;
 	switch (w->validity) {
 		case FLV_VALID_WARNING: c.fg = 3; break;

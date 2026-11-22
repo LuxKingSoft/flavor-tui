@@ -296,7 +296,7 @@ void flv_textbox_ensure_visible(flv_textbox *tb)
 {
 	if (!tb) return;
 
-	flv_widget_state *state = flv_widget_get_state(&tb->base);
+	const flv_widget_state *state = flv_widget_get_state(&tb->base);
 	int pad_x = state->border.enabled ? 1 : 0;
 	int pad_y = state->border.enabled ? 1 : 0;
 	int view_w = tb->base.rect.w - 2 * pad_x;
@@ -356,7 +356,7 @@ static void textbox_draw(flv_widget *base, flv_canvas *c)
 	flv_rect r = tb->base.rect;
 	if (r.w <= 0 || r.h <= 0) return;
 
-	flv_widget_state *state = flv_widget_get_state(base);
+	const flv_widget_state *state = flv_widget_get_state(base);
 
 	/* Fill the entire widget rect with the background color */
 	flv_canvas_fill(c, r, ' ', state->bg);
@@ -653,7 +653,7 @@ static int textbox_handle_mouse(flv_widget *base, flv_mouse_event ev, int x, int
 	flv_textbox *tb = (flv_textbox *)base;
 	if (!tb->base.enabled) return 0;
 
-	flv_widget_state *state = flv_widget_get_state(base);
+	const flv_widget_state *state = flv_widget_get_state(base);
 	int pad_x = state->border.enabled ? 1 : 0;
 	int pad_y = state->border.enabled ? 1 : 0;
 	int view_w = tb->base.rect.w - 2 * pad_x;

@@ -36,7 +36,7 @@ static void button_draw(flv_widget *base, flv_canvas *c)
 {
 	flv_button *b = (flv_button *)base;
 	flv_rect r = b->base.rect;
-	flv_widget_state *state = flv_widget_get_state(base);
+	const flv_widget_state *state = flv_widget_get_state(base);
 
 	/* Pressed state overrides the theme's background */
 	flv_style s = state->bg;
