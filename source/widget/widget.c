@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include "widget/widget.h"
+#include "event/keys.h"
 
 /*
  * widget.c - Core widget implementation file.
@@ -26,8 +27,15 @@ static flv_widget *g_mouse_capture = NULL;
 
 /* Default key configuration */
 flv_keybindings flv_global_keys = {
-	.focus_next = '\t',
-	.focus_prev = 0401 /* Shift-Tab */
+	.focus_next      = FLV_KEY_TAB,
+	.focus_prev      = FLV_KEY_SHIFT_TAB,   /* 0x100A, same as 0401 */
+	.focus_up        = FLV_KEY_UP,
+	.focus_down      = FLV_KEY_DOWN,
+	.focus_page_up   = FLV_KEY_PAGE_UP,
+	.focus_page_down = FLV_KEY_PAGE_DOWN,
+	.focus_first     = FLV_KEY_HOME,
+	.focus_last      = FLV_KEY_END,
+	.activate        = FLV_KEY_ENTER,
 };
 
 /*

@@ -59,10 +59,39 @@
  *   flv_widget_set_enabled(), which clears the focus if necessary.
  */
 
-/* Structure to configure navigation keys */
+/*
+ * flv_keybindings - Global key bindings for navigation actions.
+ *
+ * Containers (form, layout, window) interpret these keys as
+ * "abstract actions" rather than as physical keys, so a user can
+ * remap any of them at startup:
+ *
+ *     flv_global_keys.focus_down = 'j';   // Vim-style
+ *     flv_global_keys.focus_up   = 'k';
+ *
+ * Setting an entry to -1 disables that action (the key passes
+ * through to the next handler unchanged). 0 is a valid key value
+ * (FLV_KEY_NULL) and is not treated as "disabled".
+ */
 typedef struct {
-	int focus_next; /* Key to move to the next element (default: '\t') */
-	int focus_prev; /* Key to move to the previous element (default: 0401, Shift-Tab) */
+	/* --- Field-to-field cycling (cross-container) --- */
+	int focus_next;      /* default: '\t'             */
+	int focus_prev;      /* default: FLV_KEY_SHIFT_TAB */
+
+	/* --- Directional focus (intra-container) --- */
+	int focus_up;        /* default: FLV_KEY_UP     */
+	int focus_down;      /* default: FLV_KEY_DOWN   */
+
+	/* --- Page-wise focus / scroll --- */
+	int focus_page_up;   /* default: FLV_KEY_PAGE_UP   */
+	int focus_page_down; /* default: FLV_KEY_PAGE_DOWN */
+
+	/* --- Jump to first / last --- */
+	int focus_first;     /* default: FLV_KEY_HOME */
+	int focus_last;      /* default: FLV_KEY_END  */
+
+	/* --- Activate the focused widget (default button) --- */
+	int activate;        /* default: FLV_KEY_ENTER */
 } flv_keybindings;
 
 /* Global variable the user can modify in their main() */

@@ -342,54 +342,96 @@ static int form_handle_key(flv_widget *base, int key)
 		form_emit_focus_change(f);
 		return 1;
 	}
-	/* Handle scrolling if the child didn't consume the key */
+	/*
+	 * Navigation keys: try focus movement first, fall back to scroll.
+	 *
+	 * The fallback to scroll is only exercised when there is no
+	 * focusable child in the requested direction (e.g. a form of
+	 * only labels) or when wrap_focus is off and we're at the
+	 * boundary. In practice, a form with any focusable field never
+	 * needs the scroll fallback: focus movement triggers
+	 * ensure_visible() which auto-scrolls.
+	 */
 	int _, r_h;
 	form_get_inner(f, &_, &_, &_, &r_h);
 	int content_h = total_content_height(f);
 	int max_top = content_h - r_h;
 	if (max_top < 0) max_top = 0;
 
-	if (key == FLV_KEY_UP) /* Up */
+	/* --- Directional focus (focus_up / focus_down) --- */
+	if (key == flv_global_keys.focus_up || key == flv_global_keys.focus_down)
 	{
-		if (f->scroll_top > 0)
+		int dir = (key == flv_global_keys.focus_down) ? +1 : -1;
+		int next = form_next_tab_stop(f, f->focused_index, dir);
+		if (next < 0 && f->wrap_focus)
 		{
-			f->scroll_top--;
+			next = form_next_tab_stop(f, (dir > 0) ? -1 : f->nchildren, dir);
+		}
+
+		if (next >= 0)
+		{
+			if (f->focused_index >= 0 && f->focused_index < f->nchildren)
+			{
+				flv_widget_set_focused(f->children[f->focused_index], 0);
+			}
+			f->focused_index = next;
+			flv_widget_set_focused(f->children[next], 1);
+			ensure_visible(f);
+			form_emit_focus_change(f);
 			return 1;
 		}
+		/* No focusable child in that direction: scroll by 1 row. */
+		if (dir > 0 && f->scroll_top < max_top) { f->scroll_top++; return 1; }
+		if (dir < 0 && f->scroll_top > 0)       { f->scroll_top--; return 1; }
+		return 0;
 	}
-	if (key == FLV_KEY_DOWN) /* Down */
-	{
-		if (f->scroll_top < max_top)
-		{
-			f->scroll_top++;
-			return 1;
-		}
-	}
-	if (key == FLV_KEY_PAGE_UP) /* Page Up */
+
+	/* --- Page-wise (focus_page_up / focus_page_down): scroll by viewport --- */
+	if (key == flv_global_keys.focus_page_up)
 	{
 		f->scroll_top -= r_h;
-		if (f->scroll_top < 0)
-		{
-			f->scroll_top = 0;
-			return 1;
-		}
+		if (f->scroll_top < 0) f->scroll_top = 0;
+		return 1;
 	}
-	if (key == FLV_KEY_PAGE_DOWN) /* Page Down */
+	if (key == flv_global_keys.focus_page_down)
 	{
 		f->scroll_top += r_h;
-		if (f->scroll_top > max_top)
-		{
-			f->scroll_top = max_top;
-			return 1;
-		}
+		if (f->scroll_top > max_top) f->scroll_top = max_top;
+		return 1;
 	}
-	if (key == FLV_KEY_HOME) /* Home */
+
+	/* --- Home / End: focus first / last, or scroll to top / bottom --- */
+	if (key == flv_global_keys.focus_first)
 	{
+		int idx = form_next_tab_stop(f, -1, +1);
+		if (idx >= 0 && f->focused_index != idx)
+		{
+			if (f->focused_index >= 0 && f->focused_index < f->nchildren)
+			{
+				flv_widget_set_focused(f->children[f->focused_index], 0);
+			}
+			f->focused_index = idx;
+			flv_widget_set_focused(f->children[idx], 1);
+			ensure_visible(f);
+			form_emit_focus_change(f);
+		}
 		f->scroll_top = 0;
 		return 1;
 	}
-	if (key == FLV_KEY_END) /* End */
+	if (key == flv_global_keys.focus_last)
 	{
+		int idx = form_next_tab_stop(f, f->nchildren, -1);
+		if (idx >= 0 && f->focused_index != idx)
+		{
+			if (f->focused_index >= 0 && f->focused_index < f->nchildren)
+			{
+				flv_widget_set_focused(f->children[f->focused_index], 0);
+			}
+			f->focused_index = idx;
+			flv_widget_set_focused(f->children[idx], 1);
+			ensure_visible(f);
+			form_emit_focus_change(f);
+		}
 		f->scroll_top = max_top;
 		return 1;
 	}
