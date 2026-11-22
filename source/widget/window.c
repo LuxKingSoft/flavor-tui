@@ -9,8 +9,14 @@
  * window.c - Implementation of the top-level framed container.
  *
  * A window draws a border, an optional title bar, and two control
- * buttons (maximize and close). It hosts zero or more child widgets
- * and manages focus, mouse events, and clipping for its children.
+ * buttons (maximize and close). It manages focus, mouse events
+ * and clipping for its child.
+ *
+ * Children:
+ *   The window is designed to host a single child (usually a form
+ *   or layout) that fills the content rect. If you add more than
+ *   one child, all of them receive the same rect and will overlap;
+ *   use a form/layout as the single child to host multiple widgets.
  *
  * The window supports two top-row layouts:
  *   - Classic (hide_top_line = 0): The top row is a border line. The
