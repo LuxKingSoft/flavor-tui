@@ -529,9 +529,8 @@ flv_window *flv_window_new(void)
 
 	w->border           = flv_border_single();
 	w->border_style     = flv_style_default();
-	w->title_style      = flv_style_make(FLV_COLOR_DEFAULT,
-										 FLV_COLOR_DEFAULT,
-									  FLV_ATTR_BOLD);
+	w->title_style      = flv_style_make(FLV_COLOR_DEFAULT, FLV_COLOR_DEFAULT,
+										 FLV_ATTR_BOLD);
 	w->title_bar_style  = flv_style_default();
 	w->background_style = flv_style_default();
 
@@ -541,12 +540,10 @@ flv_window *flv_window_new(void)
 	 * free in this backend (it swaps fg/bg per cell), so the hover
 	 * effect costs no extra color pairs.
 	 */
-	flv_style btn_n = flv_style_make(FLV_COLOR_DEFAULT,
-									 FLV_COLOR_DEFAULT,
-								  FLV_ATTR_BOLD);
-	flv_style btn_h = flv_style_make(FLV_COLOR_DEFAULT,
-									 FLV_COLOR_DEFAULT,
-								  FLV_ATTR_BOLD | FLV_ATTR_REVERSE);
+	flv_style btn_n = flv_style_make(FLV_COLOR_DEFAULT, FLV_COLOR_DEFAULT,
+									 FLV_ATTR_BOLD);
+	flv_style btn_h = flv_style_make(FLV_COLOR_DEFAULT, FLV_COLOR_DEFAULT,
+									 FLV_ATTR_BOLD | FLV_ATTR_REVERSE);
 	w->btn_maximize_style.normal = btn_n;
 	w->btn_maximize_style.hover  = btn_h;
 	w->btn_close_style.normal    = btn_n;

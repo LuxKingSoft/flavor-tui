@@ -56,7 +56,8 @@ static void on_hscroll_change(void *user, int new_offset)
  * Returns a dynamically allocated array of flv_visual_line structs.
  * The caller is responsible for freeing it.
  */
-static flv_visual_line *textbox_get_lines(const flv_textbox *tb, int width, int *out_count, int *out_max_width)
+static flv_visual_line *textbox_get_lines(const flv_textbox *tb, int width,
+										  int *out_count, int *out_max_width)
 {
 	if (tb->flags & FLV_TEXTBOX_SINGLE_LINE)
 	{
@@ -382,7 +383,8 @@ static void textbox_draw(flv_widget *base, flv_canvas *c)
 	if (view_w <= 0 || view_h <= 0) return;
 
 	int count = 0, max_line_w = 0, text_w = 0, text_h = 0, has_hbar = 0, has_vbar = 0;
-	flv_visual_line *lines = textbox_measure(tb, view_w, view_h, &count, &max_line_w, &text_w, &text_h, &has_hbar, &has_vbar);
+	flv_visual_line *lines = textbox_measure(tb, view_w, view_h, &count, &max_line_w,
+											 &text_w, &text_h, &has_hbar, &has_vbar);
 	if (!lines) return;
 
 	/* Set up clipping to prevent text from drawing over the scrollbars or borders */
@@ -909,7 +911,8 @@ void flv_textbox_insert(flv_textbox *tb, const char *utf8_text)
 		tb->cap = new_cap;
 	}
 
-	memmove(&tb->buffer[tb->cursor_pos + bytes], &tb->buffer[tb->cursor_pos], tb->len - tb->cursor_pos + 1);
+	memmove(&tb->buffer[tb->cursor_pos + bytes], &tb->buffer[tb->cursor_pos],
+			tb->len - tb->cursor_pos + 1);
 	memcpy(&tb->buffer[tb->cursor_pos], utf8_text, bytes);
 	tb->cursor_pos += bytes;
 	tb->len += bytes;
