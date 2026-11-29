@@ -121,22 +121,37 @@ static void layout_draw(flv_widget *base, flv_canvas *c)
 	}
 }
 
+static int layout_next_tab_stop(const flv_layout *l, int from, int dir)
+{
+	int n = l->nchildren;
+	if (n == 0) return -1;
+	int start = (from < 0) ? (dir > 0 ? -1 : n) : from;
+	for (int step = 1; step <= n; step++)
+	{
+		int i = start + dir * step;
+		if (i < 0 || i >= n) return -1;
+		flv_widget *c = l->children[i];
+		if (c->tab_stop && c->enabled) return i;
+	}
+	return -1;
+}
+
 static void layout_focus_first(flv_widget *base)
 {
 	flv_layout *l = (flv_layout *)base;
-	if (l->nchildren > 0) {
-		l->focused_index = 0;
-		flv_widget_set_focused(l->children[0], 1);
-	}
+	int idx = layout_next_tab_stop(l, -1, +1);
+	if (idx < 0) return;
+	l->focused_index = idx;
+	flv_widget_set_focused(l->children[idx], 1);
 }
 
 static void layout_focus_last(flv_widget *base)
 {
 	flv_layout *l = (flv_layout *)base;
-	if (l->nchildren > 0) {
-		l->focused_index = l->nchildren - 1;
-		flv_widget_set_focused(l->children[l->focused_index], 1);
-	}
+	int idx = layout_next_tab_stop(l, l->nchildren, -1);
+	if (idx < 0) return;
+	l->focused_index = idx;
+	flv_widget_set_focused(l->children[idx], 1);
 }
 
 static void layout_focus_clear(flv_widget *base)
@@ -169,38 +184,23 @@ static int layout_handle_key(flv_widget *base, int key)
 
 	if (key == flv_global_keys.focus_next)
 	{
-		if (l->focused_index < 0)
-		{
-			l->focused_index = 0;
-			flv_widget_set_focused(l->children[0], 1);
-			return 1;
-		}
-		/* If we are at the end, let parent handle it */
-		if (l->focused_index >= l->nchildren - 1)
-			return 0;
-
-		flv_widget_set_focused(l->children[l->focused_index], 0);
-		l->focused_index++;
-		flv_widget_set_focused(l->children[l->focused_index], 1);
+		int next = layout_next_tab_stop(l, l->focused_index, +1);
+		if (next < 0) return 0;
+		if (l->focused_index >= 0 && l->focused_index < l->nchildren)
+			flv_widget_set_focused(l->children[l->focused_index], 0);
+		l->focused_index = next;
+		flv_widget_set_focused(l->children[next], 1);
 		return 1;
 	}
 
 	if (key == flv_global_keys.focus_prev)
 	{
-		if (l->focused_index < 0)
-		{
-			l->focused_index = l->nchildren - 1;
-			flv_widget_set_focused(l->children[l->focused_index], 1);
-			return 1;
-		}
-
-		/* If we are at the start, let parent handle it */
-		if (l->focused_index <= 0)
-			return 0;
-
-		flv_widget_set_focused(l->children[l->focused_index], 0);
-		l->focused_index--;
-		flv_widget_set_focused(l->children[l->focused_index], 1);
+		int prev = layout_next_tab_stop(l, l->focused_index, -1);
+		if (prev < 0) return 0;
+		if (l->focused_index >= 0 && l->focused_index < l->nchildren)
+			flv_widget_set_focused(l->children[l->focused_index], 0);
+		l->focused_index = prev;
+		flv_widget_set_focused(l->children[prev], 1);
 		return 1;
 	}
 
