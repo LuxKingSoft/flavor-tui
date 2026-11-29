@@ -17,6 +17,7 @@ set(FLV_SOURCES
     source/core/canvas.c
     source/backend/flv_backend_linux.c
     source/widget/widget.c
+    source/widget/text.c
     source/widget/window.c
     source/widget/list.c
     source/widget/layout.c
