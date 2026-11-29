@@ -1,0 +1,323 @@
+#include "core/flv.h"
+#include "widget/window.h"
+#include "widget/form.h"
+#include "widget/text.h"
+#include "widget/button.h"
+#include "event/keys.h"
+
+#include <locale.h>
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+
+/* ================================================================== */
+/*  Callbacks                                                         */
+/* ================================================================== */
+
+/*
+ * on_link_click - Demo del evento on_click (mouse y Enter).
+ *
+ * Recibe el flv_text clickeado y un flv_text de status donde escribir
+ * el resultado, para que el usuario vea la reacción en la misma
+ * pantalla.
+ */
+static void on_link_click(flv_widget *self, void *user)
+{
+	flv_text *t      = (flv_text *)self;
+	flv_text *status = (flv_text *)user;
+	char buf[160];
+	snprintf(buf, sizeof(buf), "✓ Clicked: \"%s\"", flv_text_get_text(t));
+	flv_text_set_text(status, buf);
+}
+
+/* Contador para el demo de append dinámico. */
+static int g_append_count = 0;
+
+/* ================================================================== */
+/*  Main                                                              */
+/* ================================================================== */
+
+int main(void)
+{
+	setlocale(LC_ALL, "");
+	flv_init();
+
+	int w, h;
+	flv_get_size(&w, &h);
+	flv_canvas *canvas = flv_canvas_new(w, h);
+
+	/* --- Window ------------------------------------------------ */
+	flv_window *win = flv_window_new();
+	win->base.rect = flv_rect_make(2, 1, w - 4, h - 2);
+	flv_window_set_border(win, flv_border_double(), flv_style_default(),
+						  "flv_text demo — [Tab] focus · [F1] append · [F2] validity · [ESC] exit");
+	flv_window_set_hide_top_line(win, 1);
+	flv_window_set_screen_rect(win, flv_rect_make(0, 0, w, h));
+
+	/* --- Form (coloreado para probar transparencia) ------------ */
+	flv_form *form = flv_form_new();
+	form->base.rect = flv_window_content_rect(win);
+	flv_form_config(form, 0, 0);
+	flv_form_set_wrap_focus(form, 1);   /* Tab cicla dentro del form */
+
+	/*
+	 * Fondo azul (fg=15 blanco, bg=4 azul). Todo text con bg
+	 * TRANSPARENT (el default) dejará ver este azul.
+	 */
+	form->base.theme.normal.bg = flv_style_make(15, 4, 0);
+
+	/* ============================================================ */
+	/*  Header (center + BOLD + transparente)                    */
+	/* ============================================================ */
+	flv_text *header = flv_text_new("flv_text widget feature tour");
+	header->base.rect.h = 1;
+	header->align = FLV_TEXT_ALIGN_CENTER;
+	header->base.theme.normal.bg =
+	flv_style_make(11, FLV_COLOR_TRANSPARENT, FLV_ATTR_BOLD);
+	flv_form_add(form, (flv_widget *)header);
+
+	/* ============================================================ */
+	/*  Alignment                                                */
+	/* ============================================================ */
+	flv_text *s1 = flv_text_new("[1] Alignment");
+	s1->base.rect.h = 1;
+	s1->base.theme.normal.bg =
+	flv_style_make(11, FLV_COLOR_TRANSPARENT, FLV_ATTR_BOLD);
+	flv_form_add(form, (flv_widget *)s1);
+
+	flv_text *a_left = flv_text_new("LEFT");
+	a_left->base.rect.h = 1;
+	a_left->align = FLV_TEXT_ALIGN_LEFT;
+	a_left->base.theme.normal.bg.attrs |= FLV_ATTR_UNDERLINE;
+	flv_form_add(form, (flv_widget *)a_left);
+
+	flv_text *a_center = flv_text_new("CENTER");
+	a_center->base.rect.h = 1;
+	a_center->align = FLV_TEXT_ALIGN_CENTER;
+	a_center->base.theme.normal.bg.attrs |= FLV_ATTR_UNDERLINE;
+	flv_form_add(form, (flv_widget *)a_center);
+
+	flv_text *a_right = flv_text_new("RIGHT");
+	a_right->base.rect.h = 1;
+	a_right->align = FLV_TEXT_ALIGN_RIGHT;
+	a_right->base.theme.normal.bg.attrs |= FLV_ATTR_UNDERLINE;
+	flv_form_add(form, (flv_widget *)a_right);
+
+	/* ============================================================ */
+	/*  Multi-line (\n)                                          */
+	/* ============================================================ */
+	flv_text *s2 = flv_text_new("[2] Multi-line with \\n");
+	s2->base.rect.h = 1;
+	s2->base.theme.normal.bg =
+	flv_style_make(11, FLV_COLOR_TRANSPARENT, FLV_ATTR_BOLD);
+	flv_form_add(form, (flv_widget *)s2);
+
+	flv_text *multi = flv_text_new("Line one\nLine two\nLine three");
+	multi->base.rect.h = 3;
+	flv_form_add(form, (flv_widget *)multi);
+
+	/* ============================================================ */
+	/*  Transparency (bg del form se ve a través)                */
+	/* ============================================================ */
+	flv_text *s3 = flv_text_new("[3] Transparency — form's blue shows through");
+	s3->base.rect.h = 1;
+	s3->base.theme.normal.bg =
+	flv_style_make(11, FLV_COLOR_TRANSPARENT, FLV_ATTR_BOLD);
+	flv_form_add(form, (flv_widget *)s3);
+
+	/* Sin tocar theme: TRANSPARENT por defecto */
+	flv_text *transp = flv_text_new(
+		"This text uses the default TRANSPARENT bg — no box, just glyphs.");
+	transp->base.rect.h = 1;
+	flv_form_add(form, (flv_widget *)transp);
+
+	/* ============================================================ */
+	/*  Solid bg → inline box (semántica HTML <span>)            */
+	/* ============================================================ */
+	flv_text *s4 = flv_text_new("[4] Solid bg paints inline box only");
+	s4->base.rect.h = 1;
+	s4->base.theme.normal.bg =
+	flv_style_make(11, FLV_COLOR_TRANSPARENT, FLV_ATTR_BOLD);
+	flv_form_add(form, (flv_widget *)s4);
+
+	/* Fondo sólido: solo se pinta detrás del texto, NO el rect entero */
+	flv_text *solid = flv_text_new("Black on green, up to the last glyph");
+	solid->base.rect.h = 1;
+	solid->base.theme.normal.bg = flv_style_make(0, 10, 0);
+	flv_form_add(form, (flv_widget *)solid);
+
+	/* ============================================================ */
+	/*  Ellipsis (clip por la derecha con "...")                 */
+	/* ============================================================ */
+	flv_text *s5 = flv_text_new("[5] Ellipsis on clipping");
+	s5->base.rect.h = 1;
+	s5->base.theme.normal.bg =
+	flv_style_make(11, FLV_COLOR_TRANSPARENT, FLV_ATTR_BOLD);
+	flv_form_add(form, (flv_widget *)s5);
+
+	/* Línea tan larga que se truncará en cualquier terminal razonable */
+	flv_text *ellip = flv_text_new(
+		"The quick brown fox jumps over the lazy dog. "
+		"The quick brown fox jumps over the lazy dog. "
+		"The quick brown fox jumps over the lazy dog. "
+		"The quick brown fox jumps over the lazy dog.");
+	ellip->base.rect.h = 1;
+	flv_form_add(form, (flv_widget *)ellip);
+
+	flv_text *no_ellip = flv_text_new(
+		"Same length but ellipsis disabled — clipped silently at the edge "
+		"(and the rest of the sentence is thrown away with no marker)");
+	no_ellip->base.rect.h = 1;
+	flv_text_set_ellipsis(no_ellip, 0);
+	flv_form_add(form, (flv_widget *)no_ellip);
+
+	/* ============================================================ */
+	/*  Focus + hover + click                                    */
+	/* ============================================================ */
+	flv_text *s6 = flv_text_new("[6] Focusable + clickable (Tab, hover, click, Enter)");
+	s6->base.rect.h = 1;
+	s6->base.theme.normal.bg =
+	flv_style_make(11, FLV_COLOR_TRANSPARENT, FLV_ATTR_BOLD);
+	flv_form_add(form, (flv_widget *)s6);
+
+	flv_text *link = flv_text_new("→ Click me (or focus with Tab and press Enter)");
+	link->base.rect.h = 1;
+	link->base.theme.normal.bg  = flv_style_make(6,  FLV_COLOR_TRANSPARENT, 0);
+	link->base.theme.hover.bg   = flv_style_make(0,  6, FLV_ATTR_BOLD);          /* negro sobre cyan */
+	link->base.theme.focused.bg = flv_style_make(0, 11, FLV_ATTR_BOLD | FLV_ATTR_UNDERLINE); /* negro sobre amarillo */
+	link->base.on_click      = on_link_click;
+	link->base.on_click_user = NULL;   /* se asigna abajo, tras crear status */
+	flv_text_set_focusable(link, 1);
+	flv_form_add(form, (flv_widget *)link);
+
+	flv_text *status = flv_text_new("(no click yet)");
+	status->base.rect.h = 1;
+	status->base.theme.normal.bg = flv_style_make(3, FLV_COLOR_TRANSPARENT, 0);
+	flv_form_add(form, (flv_widget *)status);
+
+	/* Enlazar ahora que status existe. */
+	link->base.on_click_user = status;
+
+	/* ============================================================ */
+	/*  Validation (overlay de fg, sin tocar theme)              */
+	/* ============================================================ */
+	flv_text *s7 = flv_text_new("[7] Validity hints overlay fg");
+	s7->base.rect.h = 1;
+	s7->base.theme.normal.bg =
+	flv_style_make(11, FLV_COLOR_TRANSPARENT, FLV_ATTR_BOLD);
+	flv_form_add(form, (flv_widget *)s7);
+
+	flv_text *val_err = flv_text_new("✗ ERROR — fg forced to red");
+	val_err->base.rect.h = 1;
+	flv_widget_set_validity((flv_widget *)val_err, FLV_VALID_ERROR, "err");
+	flv_form_add(form, (flv_widget *)val_err);
+
+	flv_text *val_warn = flv_text_new("⚠ WARNING — fg forced to yellow");
+	val_warn->base.rect.h = 1;
+	flv_widget_set_validity((flv_widget *)val_warn, FLV_VALID_WARNING, "warn");
+	flv_form_add(form, (flv_widget *)val_warn);
+
+	/* ============================================================ */
+	/*  Dynamic (set_text / append_text en runtime)              */
+	/* ============================================================ */
+	flv_text *s8 = flv_text_new("[8] Dynamic — F1 appends, F2 toggles validity");
+	s8->base.rect.h = 1;
+	s8->base.theme.normal.bg =
+	flv_style_make(11, FLV_COLOR_TRANSPARENT, FLV_ATTR_BOLD);
+	flv_form_add(form, (flv_widget *)s8);
+
+	flv_text *dyn = flv_text_new("Initial content");
+	dyn->base.rect.h = 4;   /* cabe la inicial + hasta 3 appends */
+	flv_form_add(form, (flv_widget *)dyn);
+
+	/* Botón para que Tab tenga un segundo target focusable. */
+	flv_button *btn = flv_button_new("A real button (Tab again)", NULL, NULL);
+	flv_form_add(form, (flv_widget *)btn);
+
+	/* ============================================================ */
+	/*  Setup                                                       */
+	/* ============================================================ */
+	flv_window_add_child(win, (flv_widget *)form);
+	flv_widget_set_focused((flv_widget *)win, 1);
+
+	/* ============================================================ */
+	/*  Main loop                                                   */
+	/* ============================================================ */
+	int running = 1;
+	while (running)
+	{
+		flv_canvas_fill(canvas, flv_canvas_rect(canvas), ' ',
+						flv_style_default());
+		flv_widget_draw((flv_widget *)win, canvas);
+		flv_render(canvas);
+
+		flv_event ev;
+		flv_wait_event(&ev);
+
+		if (ev.type == FLV_EV_KEY)
+		{
+			int ch = ev.key;
+			if (ch == FLV_KEY_ESC) { running = 0; continue; }
+
+			if (ch == FLV_KEY_F(1))
+			{
+				char buf[64];
+				snprintf(buf, sizeof(buf), "\nAppended #%d", ++g_append_count);
+				flv_text_append_text(dyn, buf);
+				continue;
+			}
+
+			if (ch == FLV_KEY_F(2))
+			{
+				static int toggle = 0;
+				toggle = !toggle;
+				flv_widget_set_validity(
+					(flv_widget *)val_err,
+										toggle ? FLV_VALID_NONE : FLV_VALID_ERROR,
+							toggle ? NULL : "err");
+				continue;
+			}
+
+			flv_widget_handle_key((flv_widget *)win, ch);
+		}
+		else if (ev.type == FLV_EV_MOUSE)
+		{
+			flv_widget_handle_mouse((flv_widget *)win, ev.mouse_ev,
+									ev.mouse_x, ev.mouse_y);
+		}
+	}
+
+	/* ============================================================ */
+	/*  Cleanup (form no es dueño de sus hijos)                     */
+	/* ============================================================ */
+	flv_widget_destroy((flv_widget *)win);
+	flv_widget_destroy((flv_widget *)form);
+
+	flv_widget_destroy((flv_widget *)btn);
+	flv_widget_destroy((flv_widget *)dyn);
+	flv_widget_destroy((flv_widget *)s8);
+	flv_widget_destroy((flv_widget *)val_warn);
+	flv_widget_destroy((flv_widget *)val_err);
+	flv_widget_destroy((flv_widget *)s7);
+	flv_widget_destroy((flv_widget *)link);
+	flv_widget_destroy((flv_widget *)status);
+	flv_widget_destroy((flv_widget *)s6);
+	flv_widget_destroy((flv_widget *)no_ellip);
+	flv_widget_destroy((flv_widget *)ellip);
+	flv_widget_destroy((flv_widget *)s5);
+	flv_widget_destroy((flv_widget *)solid);
+	flv_widget_destroy((flv_widget *)s4);
+	flv_widget_destroy((flv_widget *)transp);
+	flv_widget_destroy((flv_widget *)s3);
+	flv_widget_destroy((flv_widget *)multi);
+	flv_widget_destroy((flv_widget *)s2);
+	flv_widget_destroy((flv_widget *)a_right);
+	flv_widget_destroy((flv_widget *)a_center);
+	flv_widget_destroy((flv_widget *)a_left);
+	flv_widget_destroy((flv_widget *)s1);
+	flv_widget_destroy((flv_widget *)header);
+
+	flv_canvas_free(canvas);
+	flv_shutdown();
+	return 0;
+}
