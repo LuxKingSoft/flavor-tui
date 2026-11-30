@@ -4,8 +4,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdint.h>
 
 #include "core/canvas.h"
+#include "core/time.h"
 #include "event/event.h"
 #include "border.h"
 
@@ -136,6 +138,7 @@ typedef struct {
 	flv_widget_state normal;
 	flv_widget_state hover;
 	flv_widget_state focused;
+	flv_widget_state pressed;
 	flv_widget_state disabled;
 } flv_widget_theme;
 
@@ -266,6 +269,11 @@ struct flv_widget {
 	/* --- Layout hints (used by parent containers) ------------- */
 	flv_margin        margin;   /* outer margin (all four sides) default {0, 0, 0, 0} */
 	flv_align         align;    /* alignment default FLV_ALIGN_LEFT */
+
+	/* --- Click flash (generic, shared by every widget) --------- */
+	uint64_t flash_until_ms;   /* 0 = no flash. */
+	int      flash_sticky;     /* 1 = never expires (mouse held down). */
+	int      is_flashing;      /* Cached: avoids flv_now_ms() in draw. */
 };
 
 /*
@@ -351,9 +359,54 @@ static inline int flv_widget_handle_key(flv_widget *w, int key)
 static inline const flv_widget_state *flv_widget_get_state(const flv_widget *w)
 {
 	if (!w->enabled) return &w->theme.disabled;
+	if (w->is_flashing) return &w->theme.pressed;
 	if (w->focused)  return &w->theme.focused;
 	if (w->hovered)  return &w->theme.hover;
 	return &w->theme.normal;
+}
+
+/*
+ * flv_widget_flash_start - Start a timed "pressed" flash.
+ *
+ * Duration in milliseconds. Recommended: 150 (matches the delay a
+ * user perceives as "instant" while still being visible). The
+ * widget renders with theme.pressed until the deadline, then
+ * flv_widget_tick() clears it.
+ */
+static inline void flv_widget_flash_start(flv_widget *w, int duration_ms)
+{
+	if (!w || duration_ms <= 0) return;
+	w->flash_until_ms = flv_now_ms() + (uint64_t)duration_ms;
+	w->flash_sticky   = 0;
+	w->is_flashing    = 1;
+}
+
+/*
+ * flv_widget_flash_sticky - Start an indefinite flash.
+ *
+ * Used by widgets that hold the "pressed" state for as long as an
+ * external condition lasts (e.g. the mouse button is held down).
+ * Clear with flv_widget_flash_stop().
+ */
+static inline void flv_widget_flash_sticky(flv_widget *w)
+{
+	if (!w) return;
+	w->flash_until_ms = UINT64_MAX;
+	w->flash_sticky   = 1;
+	w->is_flashing    = 1;
+}
+
+static inline void flv_widget_flash_stop(flv_widget *w)
+{
+	if (!w) return;
+	w->flash_until_ms = 0;
+	w->flash_sticky   = 0;
+	w->is_flashing    = 0;
+}
+
+static inline int flv_widget_is_flashing(const flv_widget *w)
+{
+	return w ? w->is_flashing : 0;
 }
 
 /*
@@ -362,16 +415,32 @@ static inline const flv_widget_state *flv_widget_get_state(const flv_widget *w)
  *
  * It's called from the constructor of each widget, once the default theme is
  * configured. The user can then override theme.disabled if they want a different
- * style (custom colors,
- * theme.disabled si quiere un estilo distinto (colores propios, a different border,
- * etc.). If `theme.normal` is changed later, this helper doesn't automatically
- * synchronize `disabled`; it calls it again.
+ * style (custom colors, a different border, etc.). If `theme.normal` is changed
+ * later, this helper doesn't automatically synchronize `disabled`;
  */
 static inline void flv_widget_init_disabled_from_normal(flv_widget *w)
 {
 	w->theme.disabled = w->theme.normal;
-	w->theme.disabled.bg.attrs          |= FLV_ATTR_DIM;
+	w->theme.disabled.bg.attrs           |= FLV_ATTR_DIM;
 	w->theme.disabled.border_color.attrs |= FLV_ATTR_DIM;
+}
+
+/*
+ * flv_widget_init_pressed_from_normal - Initialize theme.pressed
+ * starting from theme.normal with FLV_ATTR_REVERSE on both bg and
+ * border_color.
+ *
+ * The default is a simple "inverted" flash: short, unambiguous,
+ * and works on every palette. Widgets can override individual
+ * fields (bg color, border style, etc.) for a more distinctive
+ * look. Call it once from each constructor, right after configuring
+ * theme.normal.
+ */
+static inline void flv_widget_init_pressed_from_normal(flv_widget *w)
+{
+	w->theme.pressed = w->theme.normal;
+	w->theme.pressed.bg.attrs           |= FLV_ATTR_REVERSE;
+	w->theme.pressed.border_color.attrs |= FLV_ATTR_REVERSE;
 }
 
 /* ---- Focus / enabled / events ---- */
@@ -420,7 +489,9 @@ static inline void flv_widget_emit_content_change(flv_widget *w)
 
 static inline void flv_widget_emit_click(flv_widget *w)
 {
-	if (w && w->on_click) w->on_click(w, w->on_click_user);
+	if (!w) return;
+	flv_widget_flash_start(w, 150);                     /* automatic flash */
+	if (w->on_click) w->on_click(w, w->on_click_user);
 }
 
 /* ---- Mouse handling ---- */
@@ -581,5 +652,57 @@ typedef enum {
  */
 int flv_widget_find_by_type(flv_widget *root, flv_widget_type type,
 							flv_find_mode mode, flv_widget ***out_array);
+
+/*
+ * flv_widget_tick - Advance time-based visual state.
+ *
+ * Walks the widget tree from `root` and:
+ *   1. Clears any non-sticky flash whose deadline has passed.
+ *   2. Recurses into children via get_children.
+ *
+ * Returns 1 if any widget's visual state changed (needs redraw),
+ * 0 otherwise. Call once per frame from the main loop:
+ *
+ *     while (flv_wait_event_timeout(&ev, 16))
+ *         handle(&ev);
+ *     if (flv_widget_tick((flv_widget *)win))
+ *         redraw();
+ *
+ * Calling without a poll loop is harmless: flashes simply never
+ * expire visually (they stay until the next event arrives, which
+ * matches the pre-flash behavior of buttons).
+ */
+static inline int flv_widget_tick(flv_widget *root)
+{
+	if (!root) return 0;
+	int changed = 0;
+
+	/* Update this widget's flash state. */
+	int was = root->is_flashing;
+	if (root->flash_until_ms > 0)
+	{
+		if (root->flash_sticky || flv_now_ms() < root->flash_until_ms)
+			root->is_flashing = 1;
+		else
+		{
+			root->flash_until_ms = 0;
+			root->is_flashing    = 0;
+		}
+	}
+	else
+	{
+		root->is_flashing = 0;
+	}
+	if (was != root->is_flashing) changed = 1;
+
+	/* Recurse. */
+	flv_widget **children;
+	int n = flv_widget_get_children(root, &children);
+	for (int i = 0; i < n; i++)
+		if (flv_widget_tick(children[i]))
+			changed = 1;
+
+	return changed;
+}
 
 #endif /* FLAVOR_WIDGET_H */
