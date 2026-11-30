@@ -36,25 +36,43 @@ static void button_draw(flv_widget *base, flv_canvas *c)
 {
 	flv_button *b = (flv_button *)base;
 	flv_rect r = b->base.rect;
-	const flv_widget_state *state = flv_widget_get_state(base);
 
-	/* Pressed state overrides the theme's background */
-	flv_style s = state->bg;
-	if (b->is_pressing) s = b->style_pressed;
+	/* get_state resolves normal/hover/focused/pressed flash */
+	const flv_widget_state *state = flv_widget_get_state(base);
+	flv_style        s    = state->bg;
+	flv_border_style bst  = state->border;
+	flv_style        bc   = state->border_color;
+
+	/* Busy is a button-specific override on top of the state.
+	 *
+	 * Style priority:
+	 *   1. busy     (user-controlled, persistent)
+	 *   2. pressing (mouse-only, transient)
+	 *   3. theme    (normal/hover/focused/disabled)
+	 *
+	 * busy wins over pressing because a user clicking PRESS then
+	 * triggering an async op that sets is_busy=1 should see the
+	 * busy style, not the momentary press.
+	 */
+	if (b->is_busy)
+	{
+		s = b->style_busy;
+		bc.attrs |= FLV_ATTR_DIM;
+	}
 
 	/* Fill the background */
 	flv_canvas_fill(c, r, ' ', s);
 
 	/* Draw the border using the current theme state */
-	if (state->border.enabled && r.w > 2 && r.h > 2) {
-		flv_canvas_put(c, r.x,           r.y,           state->border.tl, state->border_color);
-		flv_canvas_put(c, r.x + r.w - 1, r.y,           state->border.tr, state->border_color);
-		flv_canvas_put(c, r.x,           r.y + r.h - 1, state->border.bl, state->border_color);
-		flv_canvas_put(c, r.x + r.w - 1, r.y + r.h - 1, state->border.br, state->border_color);
-		flv_canvas_hline(c, r.x + 1, r.y,           r.w - 2, state->border.h, state->border_color);
-		flv_canvas_hline(c, r.x + 1, r.y + r.h - 1, r.w - 2, state->border.h, state->border_color);
-		flv_canvas_vline(c, r.x,           r.y + 1, r.h - 2, state->border.v, state->border_color);
-		flv_canvas_vline(c, r.x + r.w - 1, r.y + 1, r.h - 2, state->border.v, state->border_color);
+	if (bst.enabled && r.w > 2 && r.h > 2) {
+		flv_canvas_put(  c, r.x,           r.y,                    bst.tl, bc);
+		flv_canvas_put(  c, r.x + r.w - 1, r.y,                    bst.tr, bc);
+		flv_canvas_put(  c, r.x,           r.y + r.h - 1,          bst.bl, bc);
+		flv_canvas_put(  c, r.x + r.w - 1, r.y + r.h - 1,          bst.br, bc);
+		flv_canvas_hline(c, r.x + 1,       r.y,           r.w - 2, bst.h, bc);
+		flv_canvas_hline(c, r.x + 1,       r.y + r.h - 1, r.w - 2, bst.h, bc);
+		flv_canvas_vline(c, r.x,           r.y + 1, r.h - 2,       bst.v, bc);
+		flv_canvas_vline(c, r.x + r.w - 1, r.y + 1, r.h - 2,       bst.v, bc);
 	}
 
 	/* Center the label (using utf8 length for multibyte characters) */
@@ -69,31 +87,32 @@ static void button_draw(flv_widget *base, flv_canvas *c)
  *
  * Only responds when the button is both enabled and focused.
  * Enter, Space, and Carriage Return trigger the click event via
- * flv_widget_emit_click. We also set `is_pressing` to provide visual
- * feedback (simulating a mouse press).
+ * flv_widget_emit_click.
  */
 static int button_handle_key(flv_widget *base, int key)
 {
 	flv_button *b = (flv_button *)base;
 	if (!b->base.enabled || !b->base.focused) return 0;
 
-	/* Enter (CR or LF), or Space trigger the click. */
-	if (key == FLV_KEY_ENTER || key == FLV_KEY_LINEFEED || key == FLV_KEY_SPACE)
+	/* Busy swallows every activation key. Other keys pass through. */
+	if (b->is_busy)
 	{
-		/* Simulate the pressed visual state */
-		b->is_pressing = 1;
+		/* Returns 1 to mark the event as consumed */
+		if (key == FLV_KEY_ENTER || key == FLV_KEY_LINEFEED ||
+			key == FLV_KEY_SPACE)
+		{
+			return 1;
+		}
+		return 0;
+	}
 
-		/* Fire the click callback */
+	if (key == FLV_KEY_ENTER || key == FLV_KEY_LINEFEED ||
+		key == FLV_KEY_SPACE)
+	{
+		/* emit_click starts the 150ms flash automatically. */
 		flv_widget_emit_click(base);
-
 		return 1;
 	}
-	/*
-	 * If another key is pressed, clear the pressed state.
-	 * Since terminals don't send KEY_UP, we clear it on the next
-	 * key event as a workaround.
-	 */
-	b->is_pressing = 0;
 	return 0;
 }
 
@@ -119,7 +138,6 @@ static int button_handle_mouse(flv_widget *base, flv_mouse_event ev, int x, int 
 	}
 
 	if (ev == FLV_MOUSE_EVENT_PRESS && inside) {
-		b->is_pressing = 1;
 		return 1;
 	}
 
@@ -129,7 +147,6 @@ static int button_handle_mouse(flv_widget *base, flv_mouse_event ev, int x, int 
 		 * later, on FLV_MOUSE_EVENT_CLICK, from the dispatcher
 		 * through base.on_click. Doing it here would double-fire.
 		 */
-		b->is_pressing = 0;
 		return 1;
 	}
 
@@ -167,9 +184,12 @@ flv_button *flv_button_new(const char *label,
 	b->base.vt.get_children = NULL;
 	b->base.vt.destroy      = button_destroy;
 
-	/* Widgets are enabled by default; calloc leaves this at 0. */
+	/* Widgets are enabled, not pressed or busy by default.
+	 * (calloc sets them to 0 -> FALSE)
+	 */
 	b->base.enabled = 1;
 	b->base.tab_stop = 1;
+	b->is_busy     = 0;
 
 	b->label = strdup(label);
 
@@ -220,4 +240,29 @@ void flv_button_set_size(flv_button *b, int w, int h)
 	if (!b) return;
 	b->base.rect.w = w;
 	b->base.rect.h = h;
+}
+
+void flv_button_set_busy(flv_button *b, int busy)
+{
+	if (!b) return;
+	b->is_busy = busy ? 1 : 0;
+	/* Do not touch is_pressing: the mouse may still be held. */
+}
+
+int flv_button_is_busy(const flv_button *b)
+{
+	return b ? b->is_busy : 0;
+}
+
+void flv_button_set_busy_style(flv_button *b, flv_style s)
+{
+	if (!b) return;
+	b->style_busy = s;
+}
+
+void flv_button_set_label(flv_button *b, const char *label)
+{
+	if (!b) return;
+	free(b->label);
+	b->label = label ? strdup(label) : NULL;
 }
