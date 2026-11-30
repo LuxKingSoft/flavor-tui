@@ -242,6 +242,7 @@ flv_text *flv_text_new(const char *text)
 	t->base.theme.focused.bg     = base_st;
 
 	flv_widget_init_disabled_from_normal(&t->base);
+	flv_widget_init_pressed_from_normal(&t->base);
 
 	t->base.rect = flv_rect_make(0, 0, 0, 1);
 	return t;

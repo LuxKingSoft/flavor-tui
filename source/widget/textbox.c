@@ -793,6 +793,7 @@ flv_textbox *flv_textbox_new(int width, int height, int flags)
 	tb->base.theme.focused.bg = flv_style_make(15, 4, 0);
 
 	flv_widget_init_disabled_from_normal(&tb->base);
+	flv_widget_init_pressed_from_normal(&tb->base);
 
 	tb->base.rect = flv_rect_make(0, 0, width, height);
 	return tb;

@@ -338,6 +338,8 @@ flv_list *flv_list_new(void)
 
 	/* Default disabled state: normal style + DIM attribute. */
 	flv_widget_init_disabled_from_normal(&l->base);
+	/* Default clicked state: normal style + REVERSE attribute */
+	flv_widget_init_pressed_from_normal(&l->base);
 
 	return l;
 }
