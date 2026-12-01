@@ -195,8 +195,9 @@ static void form_draw(flv_widget *base, flv_canvas *c)
 			if (child->align == FLV_ALIGN_CENTER) child_x += extra / 2;
 			else if (child->align == FLV_ALIGN_RIGHT) child_x += extra;
 		}
-
-		child->rect = flv_rect_make(child_x, cy, child_w, child->rect.h);
+		/* Consistent with total_content_height: h == 0 defaults to 3. */
+		int child_h = child->rect.h ? child->rect.h : 3;
+		child->rect = flv_rect_make(child_x, cy, child_w, child_h);
 
 		if (child->rect.y + child->rect.h > inner_y &&
 			child->rect.y < inner_y + inner_h)
@@ -206,7 +207,7 @@ static void form_draw(flv_widget *base, flv_canvas *c)
 			flv_canvas_set_rect(c, old_rect);
 		}
 
-		cy += child->rect.h + m.bottom + f->spacing;
+		cy += child_h + m.bottom + f->spacing;
 	}
 
 	if (has_bar)
