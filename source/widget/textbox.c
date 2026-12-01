@@ -304,9 +304,9 @@ void flv_textbox_ensure_visible(flv_textbox *tb)
 	int view_h = tb->base.rect.h - 2 * pad_y;
 	if (view_w <= 0 || view_h <= 0) return;
 
-	int count = 0, max_line_w = 0, text_w = 0, text_h = 0;
+	int count = 0, text_w = 0, text_h = 0;
 	flv_visual_line *lines = textbox_measure(tb, view_w, view_h,
-											 &count, &max_line_w, &text_w, &text_h, NULL, NULL);
+											 &count, NULL, &text_w, &text_h, NULL, NULL);
 	if (!lines) return;
 
 	int cx, cy;
@@ -497,9 +497,9 @@ static int textbox_handle_key(flv_widget *base, int key)
 	if (view_w <= 0 || view_h <= 0) return 0;
 
 	/* Get the current visual layout to map the cursor */
-	int count = 0, max_line_w = 0, text_w = 0, text_h = 0;
+	int count = 0, text_w = 0, text_h = 0;
 	flv_visual_line *lines = textbox_measure(tb, view_w, view_h, &count,
-											 &max_line_w, &text_w, &text_h, NULL, NULL);
+											 NULL, &text_w, &text_h, NULL, NULL);
 	if (!lines) return 0;
 
 	int cx, cy;
@@ -681,8 +681,9 @@ static int textbox_handle_mouse(flv_widget *base, flv_mouse_event ev, int x, int
 	int view_h = tb->base.rect.h - 2 * pad_y;
 	if (view_w <= 0 || view_h <= 0) return 0;
 
-	int count = 0, max_line_w = 0, text_w = 0, text_h = 0;
-	flv_visual_line *lines = textbox_measure(tb, view_w, view_h, &count, &max_line_w, &text_w, &text_h, NULL, NULL);
+	int count = 0, text_w = 0, text_h = 0;
+	flv_visual_line *lines = textbox_measure(tb, view_w, view_h, &count,
+											 NULL, &text_w, &text_h, NULL, NULL);
 	if (!lines) return 0;
 
 	/* Forward events to scrollbars first */
