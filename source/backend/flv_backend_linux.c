@@ -348,6 +348,9 @@ void flv_render(flv_canvas *c)
  * Handles keyboard, mouse, and UTF-8 multibyte characters.
  * Uses a 50ms timeout to distinguish between a standalone ESC key
  * and ALT+key combinations.
+ *
+ * This function is blocking. If you need a non-blocking function,
+ * you should use flv_wait_event_timeout.
  */
 void flv_wait_event(flv_event *ev)
 {
@@ -480,6 +483,46 @@ void flv_wait_event(flv_event *ev)
 	{
 		ev->key = buf[0];
 	}
+}
+
+/*
+ * flv_wait_event_timeout - Waits the specified time (in milliseconds)
+ * for an input event and processes it upon receipt; otherwise, returns control.
+ *
+ * Handles keyboard, mouse, and UTF-8 multibyte characters.
+ * Uses a 50ms timeout to distinguish between a standalone ESC key
+ * and ALT+key combinations.
+ *
+ * This is a non-blocking function.
+ */
+bool flv_wait_event_timeout(flv_event *ev, int timeout_ms)
+{
+	if (!ev) return false;
+
+	if (queued_event)
+	{
+		*ev = queued_ev;
+		queued_event = 0;
+		return true;
+	}
+
+	fd_set fds;
+	struct timeval tv;
+	tv.tv_sec  = timeout_ms / 1000;
+	tv.tv_usec = (timeout_ms % 1000) * 1000;
+
+	FD_ZERO(&fds);
+	FD_SET(STDIN_FILENO, &fds);
+
+	int r = select(STDIN_FILENO + 1, &fds, NULL, NULL, &tv);
+	if (r <= 0)
+	{
+		ev->type = FLV_EV_NONE;
+		return false;
+	}
+
+	flv_wait_event(ev);   /* read is ready, won't block */
+	return true;
 }
 
 /*

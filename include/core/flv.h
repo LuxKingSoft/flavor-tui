@@ -9,10 +9,7 @@
 /*
  * core/flv.h - Main entry point for the flavorcurses toolkit.
  *
- * This header exposes the lifecycle and rendering functions. The
- * implementation is provided by the platform-specific backend
- * (e.g., flv_backend_linux.c). The application should not care
- * about which backend is being used.
+ * This header exposes the lifecycle and rendering functions.
  */
 
 /*
@@ -39,9 +36,31 @@ void flv_render(flv_canvas *c);
 
 /*
  * flv_wait_event - Block until an input event occurs.
+ * If you need a non-blocking function, you should use flv_wait_event_timeout.
  */
 void flv_wait_event(flv_event *ev);
 
+/*
+ * flv_wait_event_timeout - Wait for an event with a timeout.
+ *
+ * Behaves like flv_wait_event() when an event arrives before
+ * `timeout_ms` milliseconds elapse. Otherwise returns false
+ * immediately and sets ev->type to FLV_EV_NONE.
+ *
+ * Used by event loops that need to advance time-based widget
+ * state (button flash, future animations) without a real event:
+ *
+ *     while (running) {
+ *         while (flv_wait_event_timeout(&ev, 16)) handle(&ev);
+ *         if (flv_button_tick(btn)) redraw();
+ *     }
+ *
+ * `timeout_ms == 0` is a pure non-blocking poll: returns
+ * immediately with ev->type = FLV_EV_NONE if no event is pending.
+ *
+ * Returns true if ev was filled with an event, false on timeout.
+ */
+bool flv_wait_event_timeout(flv_event *ev, int timeout_ms);
 
 /*
  * flv_color_depth - Supported color capabilities of the terminal.
