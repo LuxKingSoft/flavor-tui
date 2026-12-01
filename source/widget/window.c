@@ -13,10 +13,10 @@
  * and clipping for its child.
  *
  * Children:
- *   The window is designed to host a single child (usually a form
- *   or layout) that fills the content rect. If you add more than
- *   one child, all of them receive the same rect and will overlap;
- *   use a form/layout as the single child to host multiple widgets.
+ *   The window hosts exactly one child, which must be a container
+ *   (form, layout, or another window). flv_window_add_child()
+ *   enforces this: a second child or a leaf widget is rejected
+ *   with FLV_INVALID_ARG. The single child fills the content rect.
  *
  * The window supports two top-row layouts:
  *   - Classic (hide_top_line = 0): The top row is a border line. The
@@ -383,8 +383,8 @@ static void draw_bottom_and_sides(flv_window *w, flv_canvas *c)
  * window_draw - Render the window and its children.
  *
  * Draws the background, border, and title bar, then clips the canvas
- * to the window's content rect and draws all children. This ensures
- * that no child widget can draw outside the window's borders.
+ * to the window's content rect and draws its child (a container). This
+ * ensures that no child widget can draw outside the window's borders.
  */
 static void window_draw(flv_widget *base, flv_canvas *c)
 {
@@ -406,10 +406,10 @@ static void window_draw(flv_widget *base, flv_canvas *c)
 
 	flv_canvas_set_rect(c, clip_rect);
 
-	for (int i = 0; i < w->nchildren; i++)
+	if (w->nchildren > 0)
 	{
-		w->children[i]->rect = content;
-		flv_widget_draw(w->children[i], c);
+		w->children[0]->rect = content;
+		flv_widget_draw(w->children[0], c);
 	}
 
 	flv_canvas_set_rect(c, old_rect);
@@ -629,19 +629,44 @@ void flv_window_set_hide_top_line(flv_window *w, int hide)
 }
 
 /*
- * flv_window_add_child - Append a child widget to the window.
+ * flv_window_add_child - Set the window's single child.
  *
- * The first child added receives focus automatically.
+ * The window hosts exactly one widget, which must be a container
+ * (form, layout, or another window). Adding a second child, or a
+ * leaf widget (button, text, textbox, list, scrollbar), returns
+ * FLV_INVALID_ARG and leaves the window unmodified.
+ *
+ * Does not change focus. The caller must explicitly focus the
+ * window (via flv_widget_set_focused) to trigger the standard
+ * first-tab-stoppable-child focus propagation.
  */
 flv_error flv_window_add_child(flv_window *w, flv_widget *child)
 {
 	if (!w || !child) return FLV_INVALID_ARG;
 
+	/*
+	 * Single-child contract: the window hosts exactly one widget,
+	 * which must be a container (form, layout, or another window).
+	 *
+	 * Rationale:
+	 *   - The window does not implement a layout for its children:
+	 *     every child receives the same `content` rect. Adding more
+	 *     than one child would draw them on top of each other.
+	 *   - The window owns the title bar and control buttons, and
+	 *     delegates all real layout to the child container.
+	 *
+	 * A container is identified by having vt.get_children set:
+	 * containers expose their children for the global query API,
+	 * leaves (button, text, textbox, list, scrollbar) do not.
+	 */
+	if (w->nchildren >= 1) return FLV_INVALID_ARG;
+	if (!child->vt.get_children) return FLV_INVALID_ARG;
+
 	if (w->nchildren >= w->cap)
 	{
 		int new_cap = w->cap ? w->cap * 2 : 8;
 		flv_widget **tmp = realloc(w->children,
-								   new_cap * sizeof(flv_widget *));
+								   (size_t)new_cap * sizeof(flv_widget *));
 		if (!tmp) return FLV_NO_MEMORY;
 		w->children = tmp;
 		w->cap      = new_cap;
@@ -767,9 +792,9 @@ static int window_handle_mouse(flv_widget *base, flv_mouse_event ev,
 		w->hovered_button = hit;
 		int redraw = (old != hit);
 
-		for (int i = 0; i < w->nchildren; i++)
+		if (w->nchildren > 0)
 		{
-			if (flv_widget_handle_mouse(w->children[i], ev, x, y))
+			if (flv_widget_handle_mouse(w->children[0], ev, x, y))
 				redraw = 1;
 		}
 		return redraw;

@@ -10,8 +10,9 @@
  *
  * A window is the top-level container. It draws a border (optional),
  * a title bar (optional, on the top row), two control buttons
- * (maximize and close), and zero or more children laid out by the
- * application (via their own rect fields or a layout widget).
+ * (maximize and close), and exactly one child that fills the
+ * content rect. The child must be a container (form, layout, or
+ * another window); see flv_window_add_child() for details.
  *
  * Layouts:
  *   hide_top_line = 0 (classic)
@@ -173,11 +174,22 @@ void flv_window_set_button_style(flv_window *w, flv_window_button btn,
 								 flv_style normal, flv_style hover);
 
 /*
- * flv_window_add_child - Append a child widget.
+ * flv_window_add_child - Set the window's single child.
  *
- * The window does not take ownership of the child. The caller must
- * destroy each child separately (or before destroying the window).
- * Returns FLV_OK, FLV_INVALID_ARG, or FLV_NO_MEMORY.
+ * The window hosts exactly one widget, which must be a container
+ * (form, layout, or another window). A leaf widget (button, text,
+ * textbox, list, scrollbar) is rejected because the window does
+ * not implement a layout for multiple children: each child would
+ * overlap the others in the same content rect.
+ *
+ * The window does not take ownership of the child; the caller
+ * must destroy it separately (or before destroying the window).
+ *
+ * Returns:
+ *   FLV_OK          child set
+ *   FLV_INVALID_ARG w or child is NULL, a child already exists,
+ *                   or child is not a container
+ *   FLV_NO_MEMORY   internal allocation failed
  */
 flv_error flv_window_add_child(flv_window *w, flv_widget *child);
 
