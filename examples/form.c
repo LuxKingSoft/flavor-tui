@@ -200,45 +200,69 @@ int main(void)
 
 	layout->focused_index = 0;
 	form_left->focused_index = 0;
-	//flv_widget_set_focused((flv_widget *)form_left, 1);
-	//flv_widget_set_focused(form_left->children[0], 1);
 	flv_widget_set_focused((flv_widget *)win, 1);
 
 	int save_disabled = 0;
-	int running = 1;
+
+	int running      = 1;
+	int needs_redraw = 1;
+
 	while (running)
 	{
 		flv_canvas_fill(canvas, flv_canvas_rect(canvas), ' ', flv_style_default());
 		flv_widget_draw((flv_widget *)win, canvas);
 		flv_render(canvas);
 
+		/* Poll with 16ms timeout so flash timers advance. */
 		flv_event ev;
-		flv_wait_event(&ev);
+		while (flv_wait_event_timeout(&ev, 16))
+		{
 
-		if (ev.type == FLV_EV_KEY)
-		{
-			int ch = ev.key;
-			if (ch == FLV_KEY_F(4)) { running = 0; continue; }
-			if (ch == FLV_KEY_ALT('c'))
+			needs_redraw = 1;
+			if (ev.type == FLV_EV_KEY)
 			{
-				/* Do something when Alt+C is pressed */
-				flv_window_set_border(win, flv_border_double(), flv_style_default(), "¡Has presionado ALT+C!");
-				continue;
+				int ch = ev.key;
+				if (ch == FLV_KEY_F(4)) { running = 0; continue; }
+				if (ch == FLV_KEY_ALT('c'))
+				{
+					/* Do something when Alt+C is pressed */
+					flv_window_set_border(win, flv_border_double(), flv_style_default(),
+										  "¡Has presionado ALT+C!");
+					continue;
+				}
+				if (ch == FLV_KEY_F(2))
+				{
+					save_disabled = !save_disabled;
+					flv_widget_set_enabled((flv_widget *)btn_save, save_disabled ? 0 : 1);
+					char title[128];
+					snprintf(title, sizeof(title), "Save %s (F2)",
+							 save_disabled ? "disabled" : "enabled");
+					flv_window_set_border(win, flv_border_double(), flv_style_default(), title);
+					continue;
+				}
+				flv_widget_handle_key((flv_widget *)win, ch);
 			}
-			if (ch == FLV_KEY_F(2))
+			else if (ev.type == FLV_EV_MOUSE)
 			{
-				save_disabled = !save_disabled;
-				flv_widget_set_enabled((flv_widget *)btn_save, save_disabled ? 0 : 1);
-				char title[128];
-				snprintf(title, sizeof(title), "Save %s (F2)", save_disabled ? "disabled" : "enabled");
-				flv_window_set_border(win, flv_border_double(), flv_style_default(), title);
-				continue;
+				flv_widget_handle_mouse((flv_widget *)win, ev.mouse_ev, ev.mouse_x, ev.mouse_y);
 			}
-			flv_widget_handle_key((flv_widget *)win, ch);
 		}
-		else if (ev.type == FLV_EV_MOUSE)
+
+		if (!running) break;
+
+		/* Tick every flash in the tree (window recurses through layout ->
+		 * form → children). */
+		if (flv_widget_tick((flv_widget *)win))
+			needs_redraw = 1;
+
+		/* Redraw only when something changed. */
+		if (needs_redraw)
 		{
-			flv_widget_handle_mouse((flv_widget *)win, ev.mouse_ev, ev.mouse_x, ev.mouse_y);
+			flv_canvas_fill(canvas, flv_canvas_rect(canvas), ' ',
+							flv_style_default());
+			flv_widget_draw((flv_widget *)win, canvas);
+			flv_render(canvas);
+			needs_redraw = 0;
 		}
 	}
 
