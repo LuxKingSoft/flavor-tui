@@ -2,7 +2,7 @@
 #include "widget/window.h"
 #include "widget/form.h"
 #include "widget/textbox.h"
-#include "widget/button.h"
+#include "widget/text.h"
 #include "event/keys.h"
 
 #include <locale.h>
@@ -10,11 +10,11 @@
 #include <string.h>
 #include <stdlib.h>
 
-typedef struct { flv_button *lbl; char prefix[64]; } widget_label_ctx;
+typedef struct { flv_text *lbl; char prefix[64]; } widget_label_ctx;
 
 #define NUM_WIDGETS 8
 static widget_label_ctx *g_contexts[NUM_WIDGETS];
-static flv_button *g_labels[NUM_WIDGETS];
+static flv_text         *g_labels[NUM_WIDGETS];
 static int g_num_contexts = 0;
 
 static void on_content_changed(flv_widget *self, void *user)
@@ -31,20 +31,16 @@ static void on_content_changed(flv_widget *self, void *user)
 	}
 	char title[256];
 	snprintf(title, sizeof(title), "%s: %s", ctx->prefix, clean_text);
-	free(ctx->lbl->label);
-	ctx->lbl->label = strdup(title);
+	flv_text_set_text(ctx->lbl, title);
 }
 
 static void add_labeled_input(flv_form *form, flv_textbox *tb, const char *prefix)
 {
-	flv_button *lbl = flv_button_new(prefix, NULL, NULL);
-	lbl->base.theme.normal.border = flv_border_none();
-	lbl->base.theme.normal.bg = flv_style_default();
-	lbl->base.theme.hover.border = flv_border_none();
-	lbl->base.theme.hover.bg = flv_style_default();
-	lbl->base.theme.focused.border = flv_border_none();
-	lbl->base.theme.focused.bg = flv_style_default();
+	flv_text *lbl = flv_text_new(prefix);
 	lbl->base.rect.h = 1;
+	// tab_stop = 0 by default in flv_text; no need to set it.
+	// No theme overrides needed: flv_text already has no border and a transparent
+	// bg so it blends into the form's background.
 
 	widget_label_ctx *ctx = calloc(1, sizeof(widget_label_ctx));
 	ctx->lbl = lbl;
