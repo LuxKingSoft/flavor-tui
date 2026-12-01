@@ -405,7 +405,23 @@ static void textbox_draw(flv_widget *base, flv_canvas *c)
 		textbox_get_cursor_visual(tb, lines, count, &cx_v, &cy_v);
 	}
 
+	/*
+	 * Use the active theme state as the base for the text, but strip
+	 * REVERSE and UNDERLINE:
+	 *
+	 *   - REVERSE is meant to signal focus by inverting the cell.
+	 *     If it leaked into the glyph style it would invert the
+	 *     glyphs AGAIN, canceling the effect of the fill and making
+	 *     the text look like it never got focus.
+	 *   - UNDERLINE on every glyph would underline each character of
+	 *     the buffer, not the field border. Users who want underlined
+	 *     content set it on the buffer text, not on the theme.
+	 *
+	 * BOLD, DIM, BLINK and ITALIC are preserved because they make
+	 * sense per-glyph and are commonly used to signal focus.
+	 */
 	flv_style text_style = state->bg;
+	text_style.attrs &= ~(FLV_ATTR_REVERSE | FLV_ATTR_UNDERLINE);
 
 	/* Draw the text and the caret */
 	for (int i = 0; i < text_h - start_y; i++)
