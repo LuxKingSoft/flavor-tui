@@ -57,8 +57,7 @@
  *     FLV_MOUSE_EVENT_CLICK   fires the action of the button under
  *                             (x, y), if any
  *
- *   Other events are forwarded to children so nested widgets (lists,
- *   forms, ...) receive mouse input as expected.
+ *   Other events are forwarded to the child.
  */
 
 typedef struct flv_window flv_window;

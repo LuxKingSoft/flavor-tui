@@ -224,12 +224,22 @@ static void draw_title(flv_window *w, flv_canvas *c, flv_rect area,
 static int button_at(const flv_window *w, int x, int y)
 {
 	flv_rect r = w->base.rect;
+
+	/*
+	 * No border => no chrome row => no buttons.
+	 *
+	 * window_draw only calls draw_top_row() when w->border.enabled,
+	 * so without a border there are no visible buttons. Returning -1
+	 * here keeps button_at() consistent with what is actually drawn:
+	 * a click on the (invisible) button zone must reach the child,
+	 * not trigger an invisible action.
+	 */
+	if (!w->border.enabled) return -1;
 	if (r.w < FLV_WINDOW_MIN_BUTTON_W) return -1;
 	if (y != r.y) return -1;
 
 	if (x >= r.x + r.w - 9 && x <= r.x + r.w - 7)
 		return FLV_WINDOW_BTN_MAXIMIZE;
-
 	if (x >= r.x + r.w - 5 && x <= r.x + r.w - 3)
 		return FLV_WINDOW_BTN_CLOSE;
 
@@ -380,7 +390,7 @@ static void draw_bottom_and_sides(flv_window *w, flv_canvas *c)
 /* ------------------------------------------------------------------ */
 
 /*
- * window_draw - Render the window and its children.
+ * window_draw - Render the window and its child.
  *
  * Draws the background, border, and title bar, then clips the canvas
  * to the window's content rect and draws its child (a container). This
@@ -446,7 +456,7 @@ static void window_focus_clear(flv_widget *base)
  *
  * Gives the focused child the first chance to handle the key. If the
  * key is Tab and the child did not consume it, cycles focus among the
- * window's direct children.
+ * window's direct child.
  */
 static int window_handle_key(flv_widget *base, int key)
 {
@@ -649,9 +659,6 @@ flv_error flv_window_add_child(flv_window *w, flv_widget *child)
 	 * which must be a container (form, layout, or another window).
 	 *
 	 * Rationale:
-	 *   - The window does not implement a layout for its children:
-	 *     every child receives the same `content` rect. Adding more
-	 *     than one child would draw them on top of each other.
 	 *   - The window owns the title bar and control buttons, and
 	 *     delegates all real layout to the child container.
 	 *
@@ -776,7 +783,8 @@ void flv_window_activate_button(flv_window *w, flv_window_button btn)
  * - MOVE updates the hover state of the buttons.
  * - CLICK on a button activates it.
  * - CLICK on a child gives it focus.
- * - All other events are forwarded to children.
+ * - All other events are forwarded to its child (which should propagate
+ *   it to its children).
  */
 static int window_handle_mouse(flv_widget *base, flv_mouse_event ev,
 							   int x, int y)
