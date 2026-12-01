@@ -815,7 +815,17 @@ static int window_handle_mouse(flv_widget *base, flv_mouse_event ev,
 	{
 		for (int i = 0; i < w->nchildren; i++)
 		{
-			if (flv_rect_contains(w->children[i]->rect, x, y))
+			/*
+			 * Do not give focus to a disabled child. The click still
+			 * propagates to the child later (the loop at the bottom of
+			 * this function), but the global dispatcher skips disabled
+			 * widgets, so it will be a no-op for the child anyway. The
+			 * point of this check is to avoid stealing focus from the
+			 * currently focused sibling just because the user clicked
+			 * on a disabled one.
+			 */
+			if (flv_rect_contains(w->children[i]->rect, x, y)
+				&& w->children[i]->enabled)
 			{
 				if (w->focused_index != i)
 				{
