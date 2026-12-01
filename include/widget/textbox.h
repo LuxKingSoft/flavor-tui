@@ -53,7 +53,38 @@
  *   the incompatible flags out of `tb->flags` before storing them,
  *   so `tb->flags` always reflects the effective behavior and no
  *   scrollbar objects are allocated that would never be drawn.
+ *
+ *
+ * Arrow key navigation in multi-line mode:
+ *
+ *   LEFT / RIGHT    move the cursor by one codepoint.
+ *   HOME / END      move to the beginning / end of the current
+ *                   visual line (no wrap to document start/end).
+ *   UP / DOWN       move the cursor by one visual line. When the
+ *                   cursor is already on the first (UP) or last
+ *                   (DOWN) visual line of the buffer, the key
+ *                   bubbles up to the container (returns 0) so
+ *                   the parent form can move focus to the previous
+ *                   or next field. This matches the "boundary
+ *                   pass-through" behavior of every code editor at
+ *                   the start/end of the buffer, and lets a user
+ *                   navigate a form with arrow keys even when one
+ *                   of its fields is a multi-line textarea.
+ *
+ *   PAGE_UP / PAGE_DOWN  scroll the cursor by one viewport height
+ *                   INSIDE the textbox (they do not bubble up).
+ *
+ *   SINGLE_LINE is a special case: it has only one visual line, so
+ *   UP / DOWN / PAGE_UP / PAGE_DOWN always bubble up (no cursor
+ *   movement is possible).
+ *
+ * If you need an editor that NEVER gives up arrow keys (e.g. an
+ * embedded code editor inside a form that should trap all
+ * navigation), wrap it in a custom widget or post-process keys
+ * before they reach the textbox. No flag is provided because the
+ * boundary-pass-through behavior is what 99% of form fields want.
  */
+
 typedef enum {
 	FLV_TEXTBOX_WORD_WRAP        = 1 << 0,  /* Break lines at word boundaries  */
 	FLV_TEXTBOX_LINE_WRAP        = 1 << 1,  /* Break lines at the exact edge   */

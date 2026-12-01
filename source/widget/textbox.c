@@ -508,19 +508,38 @@ static int textbox_handle_key(flv_widget *base, int key)
 	/* Up Arrow */
 	if (key == FLV_KEY_UP)
 	{
-		if (cy > 0) { cy--; textbox_set_cursor_visual(tb, lines, count, cx, cy); }
+		if (cy > 0)
+		{
+			cy--;
+			textbox_set_cursor_visual(tb, lines, count, cx, cy);
+			free(lines);
+			flv_textbox_ensure_visible(tb);
+			return 1;
+		}
+		/*
+		 * At the first visual line: bubble up to the container so
+		 * the form can move focus to the previous field. Same rule
+		 * as every code editor (VSCode, Sublime) at the start of
+		 * the buffer, but here it also handles focus navigation.
+		 */
 		free(lines);
-		flv_textbox_ensure_visible(tb);
-		return 1;
+		return 0;
 	}
 
 	/* Down Arrow */
 	if (key == FLV_KEY_DOWN)
 	{
-		if (cy < count - 1) { cy++; textbox_set_cursor_visual(tb, lines, count, cx, cy); }
+		if (cy < count - 1)
+		{
+			cy++;
+			textbox_set_cursor_visual(tb, lines, count, cx, cy);
+			free(lines);
+			flv_textbox_ensure_visible(tb);
+			return 1;
+		}
+		/* At the last visual line: bubble up. */
 		free(lines);
-		flv_textbox_ensure_visible(tb);
-		return 1;
+		return 0;
 	}
 
 	/* Left Arrow */
