@@ -49,4 +49,22 @@ flv_border_style flv_border_rounded(void);
 flv_border_style flv_border_ascii(void);
 flv_border_style flv_border_block(void);
 
+/*
+ * flv_border_style_equal - True if two border styles render identically.
+ *
+ * Compares the enabled flag and all six codepoints. A pressed style
+ * that changes the border glyphs (e.g. single -> double to signal
+ * "pressed") is treated as a real visual change, so the click flash
+ * runs. Users who want a borderless press just leave the border
+ * fields untouched.
+ */
+static inline int flv_border_style_equal(flv_border_style a,
+										 flv_border_style b)
+{
+	return a.enabled == b.enabled
+		&& a.tl == b.tl && a.tr == b.tr
+		&& a.bl == b.bl && a.br == b.br
+		&& a.h  == b.h  && a.v  == b.v;
+}
+
 #endif /* FLAVOR_BORDER_H */

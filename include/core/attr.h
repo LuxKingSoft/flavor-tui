@@ -113,4 +113,22 @@ static inline flv_style flv_style_default(void)
 						  FLV_ATTR_NONE);
 }
 
+/*
+ * flv_style_equal - True if two styles render identically.
+ *
+ * Compares fg, bg and attrs. Used to short-circuit work that
+ * would produce no visible change (e.g. the flash-on-click path
+ * in flv_widget_emit_click). Two styles with the same logical
+ * colors but different encodings (e.g. FLV_COLOR_DEFAULT vs an
+ * explicit palette index that happens to match the terminal
+ * default) are still considered different: the caller has expressed
+ * a distinct intent, and we treat it as such.
+ */
+static inline int flv_style_equal(flv_style a, flv_style b)
+{
+	return a.fg    == b.fg
+		&& a.bg    == b.bg
+		&& a.attrs == b.attrs;
+}
+
 #endif /* FLAVOR_ATTR_H */
