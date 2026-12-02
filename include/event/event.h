@@ -52,4 +52,26 @@ typedef struct {
     int             mouse_y;
 } flv_event;
 
+/*
+ * flv_event_kind - Kinds of widget-level events.
+ *
+ * Used by flv_widget_add_event_listener() and
+ * flv_widget_remove_event_listener() to identify the slot being
+ * (un)subscribed. The set is closed; adding a new event requires
+ * adding a new enum value AND a new callback field on flv_widget
+ * (or migrating to the listener-array model described in the
+ * migration notes).
+ *
+ * These are NOT the same as flv_event_type. flv_event_type is the
+ * backend's notion of "what kind of raw event arrived" (key, mouse,
+ * resize, none). flv_event_kind is the widget API's notion of
+ * "which callback slot to (un)subscribe".
+ */
+typedef enum {
+    FLV_EVENT_FOCUS_IN = 0,
+    FLV_EVENT_FOCUS_OUT,
+    FLV_EVENT_CONTENT_CHANGE,
+    FLV_EVENT_CLICK
+} flv_event_kind;
+
 #endif /* FLAVOR_EVENT_EVENT_H */
