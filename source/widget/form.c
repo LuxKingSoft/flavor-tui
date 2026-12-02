@@ -564,8 +564,7 @@ flv_form *flv_form_new(void)
 
 	/* Default disabled state: normal style + DIM attribute. */
 	flv_widget_init_disabled_from_normal(&f->base);
-	/* Default clicked state: normal style + REVERSE attribute */
-	flv_widget_init_pressed_from_normal(&f->base);
+	f->base.theme.pressed = f->base.theme.normal;
 
 	return f;
 }

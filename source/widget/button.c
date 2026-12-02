@@ -213,8 +213,7 @@ flv_button *flv_button_new(const char *label,
 
 	/* Default disabled state: normal style + DIM attribute. */
 	flv_widget_init_disabled_from_normal(&b->base);
-	/* Default clicked state: normal style + REVERSE attribute */
-	flv_widget_init_pressed_from_normal(&b->base);
+	b->base.theme.pressed = b->base.theme.normal;
 
 	/* Button-specific: default pressed is bright (was style_pressed). */
 	b->base.theme.pressed.bg = flv_style_make(0, 7, FLV_ATTR_BOLD);

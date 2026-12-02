@@ -45,8 +45,15 @@
  *   rect.h controls how many lines fit. Lines beyond rect.h are
  *   not drawn. Set it explicitly after creation, or let the parent
  *   container size it.
+ *
+ * Click behavior:
+ *   This widget does not allow click flash effect by default. If you want
+ *   particularly this effect in a widget of this type, you should assign
+ *   theme.pressed to a style that differs from theme.normal, e.g.:
+ *
+ *       text->base.theme.pressed.bg.attrs |= FLV_ATTR_REVERSE;
+ *
  */
-
 typedef enum {
     FLV_TEXT_ALIGN_LEFT   = 0,
     FLV_TEXT_ALIGN_CENTER = 1,

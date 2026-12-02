@@ -22,6 +22,19 @@
  *   - FLV_TEXTBOX_HSCROLL: Show a horizontal scrollbar if text exceeds width.
  *   - FLV_TEXTBOX_VSCROLL: Show a vertical scrollbar if lines exceed height.
  *
+ * Click behavior:
+ *   A left click repositions the cursor to the clicked cell and
+ *   fires base.on_click if assigned. The textbox does NOT flash on
+ *   click: its theme.pressed is equal to theme.normal by default.
+ *
+ *   To enable a click flash, assign theme.pressed to a style that
+ *   differs from theme.normal, e.g.:
+ *
+ *       tb->base.theme.pressed.bg.attrs |= FLV_ATTR_REVERSE;
+ *
+ *   The click still repositions the cursor and fires on_click; the
+ *   flash is purely a visual side-effect.
+ *
  * If a scrollbar is disabled via flags, the user can still navigate the
  * hidden text using the arrow keys. The widget will auto-scroll the view
  * internally without displaying a visual scrollbar.
@@ -84,7 +97,6 @@
  * before they reach the textbox. No flag is provided because the
  * boundary-pass-through behavior is what 99% of form fields want.
  */
-
 typedef enum {
 	FLV_TEXTBOX_WORD_WRAP        = 1 << 0,  /* Break lines at word boundaries  */
 	FLV_TEXTBOX_LINE_WRAP        = 1 << 1,  /* Break lines at the exact edge   */

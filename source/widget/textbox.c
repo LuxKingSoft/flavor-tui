@@ -829,7 +829,13 @@ flv_textbox *flv_textbox_new(int width, int height, int flags)
 	tb->base.theme.focused.bg = flv_style_make(15, 4, 0);
 
 	flv_widget_init_disabled_from_normal(&tb->base);
-	flv_widget_init_pressed_from_normal(&tb->base);
+	/*
+	 * Textbox is not a button: clicking it positions the cursor,
+	 * it does not "press" anything. Default to a no-op pressed
+	 * state (same as normal) so no flash runs on click. Users who
+	 * want the flash can assign theme.pressed explicitly.
+	 */
+	tb->base.theme.pressed = tb->base.theme.normal;
 
 	tb->base.rect = flv_rect_make(0, 0, width, height);
 	return tb;
