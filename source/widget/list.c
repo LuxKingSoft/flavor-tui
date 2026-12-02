@@ -171,7 +171,7 @@ static void list_draw(flv_widget *base, flv_canvas *c)
  *
  * Handles navigation keys (arrows, Page Up/Down, Home/End) to move
  * the cursor and trigger scrolling. Enter commits the cursor as the
- * selection and fires the `on_activate` callback.
+ * selection and fires the `on_item_click` callback.
  */
 static int list_handle_key(flv_widget *base, int key)
 {
@@ -216,8 +216,8 @@ static int list_handle_key(flv_widget *base, int key)
 			if (l->cursor >= 0)
 			{
 				l->selected = l->cursor;
-				if (l->on_activate)
-					l->on_activate(l, l->selected, l->on_activate_user);
+				if (l->on_item_click)
+					l->on_item_click(l, l->selected, l->on_item_click_user);
 			}
 			return 1;
 	}
@@ -286,7 +286,7 @@ static int list_handle_mouse(flv_widget *base, flv_mouse_event ev,
 		{
 			l->cursor   = idx;
 			l->selected = idx;
-			if (l->on_activate) l->on_activate(l, l->selected, l->on_activate_user);
+			if (l->on_item_click) l->on_item_click(l, l->selected, l->on_item_click_user);
 			return 1;
 		}
 	}
@@ -387,16 +387,16 @@ void flv_list_clear(flv_list *l)
 }
 
 /*
- * flv_list_set_on_activate - Register the activation callback.
+ * flv_list_set_on_item_click - Register the activation callback.
  */
-void flv_list_set_on_activate(flv_list *l,
+void flv_list_set_on_item_click(flv_list *l,
 							  void (*cb)(flv_list *self, int index,
 										 void *user),
 							  void *user)
 {
 	if (!l) return;
-	l->on_activate      = cb;
-	l->on_activate_user = user;
+	l->on_item_click      = cb;
+	l->on_item_click_user = user;
 }
 
 /*

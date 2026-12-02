@@ -35,6 +35,25 @@
  *   The list owns copies of every string passed to flv_list_add().
  *   Callers may free their originals immediately. Use
  *   flv_list_clear() to drop all items without destroying the list.
+ *
+ * Click behavior:
+ *   Two callbacks fire on a click on a row:
+ *
+ *     on_item_click   (list-specific) fires only when the click
+ *                     lands on a valid row. Receives the row index.
+ *                     Also fired by Enter on the keyboard.
+ *
+ *     base.on_click   (generic) fires on ANY click anywhere inside
+ *                     the list rect, including the scrollbar and the
+ *                     empty rows above/below the items.
+ *
+ *   Assign whichever matches your intent; assigning both is allowed
+ *   and results in both callbacks firing on a valid row click.
+ *
+ *   The list does not flash on click by default. To enable the
+ *   generic click flash:
+ *
+ *       l->base.theme.pressed.bg.attrs |= FLV_ATTR_REVERSE;
  */
 
 typedef struct flv_list flv_list;
@@ -62,9 +81,9 @@ struct flv_list {
 	flv_style   selected_style; /* committed selection                 */
 
 	/* --- Activation callback ------------------------------------ */
-	void      (*on_activate)(struct flv_list *self, int index,
+	void      (*on_item_click)(struct flv_list *self, int index,
 							 void *user);
-	void       *on_activate_user;
+	void       *on_item_click_user;
 };
 
 /*
@@ -86,10 +105,15 @@ flv_error flv_list_add(flv_list *l, const char *text);
 void flv_list_clear(flv_list *l);
 
 /*
- * flv_list_set_on_activate - Register the callback fired on Enter or
- * click. The callback receives the committed index, not the cursor.
+ * flv_list_set_on_item_click - Register the row-committed callback.
+ *
+ * Fires when the user presses Enter on the cursor row, or clicks
+ * a valid row (i.e., not the scrollbar and not the empty area
+ * above/below the items). The callback receives the committed
+ * index, which is the same value flv_list_get_selected_index()
+ * returns afterward.
  */
-void flv_list_set_on_activate(flv_list *l,
+void flv_list_set_on_item_click(flv_list *l,
 							  void (*cb)(flv_list *self, int index,
 										 void *user),
 							  void *user);
