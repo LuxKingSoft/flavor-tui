@@ -115,26 +115,6 @@ int flv_button_is_busy(const flv_button *b);
 void flv_button_set_busy_style(flv_button *b, flv_style s);
 
 /*
- * flv_button_tick - Advance the button's time-based state.
- *
- * Must be called periodically from the application's main loop,
- * ideally every ~16 ms (60 Hz). Returns 1 if the widget's visual
- * state changed and a redraw is needed, 0 otherwise.
- *
- * Current time-based state: the keyboard activation flash. When
- * the user activates the button via Enter/Space, is_pressing is
- * set for 150 ms so the user sees a visual feedback, then cleared
- * automatically by this function. Mouse presses are NOT affected:
- * they use the terminal's PRESS/RELEASE events and clear
- * is_pressing when the mouse is released, without any timer.
- *
- * Calling this without a poll loop (e.g. a purely event-driven
- * app) is harmless: it just never clears the flash until the next
- * event arrives, which is exactly the pre-tick behavior.
- */
-int flv_button_tick(flv_button *b);
-
-/*
  * flv_button_set_label - Replace the button label.
  *
  * The string is copied; the caller keeps ownership of the original.
