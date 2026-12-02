@@ -50,11 +50,11 @@
  * Events:
  *   All the following callbacks are optional and NULL by default.
  *   They are triggered through the inline helpers of this header, which
- *   the ONLY correct way to change the associated state:
+ *   is the ONLY correct way to change the associated state:
  *
  *     on_focus_in       / on_focus_out       via flv_widget_set_focused()
- *     on_activate                            via flv_widget_emit_activate()
  *     on_content_change                      via flv_widget_emit_content_change()
+ *     ....
  *
  *   Assigning w->focused directly skips the callbacks and is not
  *   recommended. Assigning w->enabled directly is also not recommended: use
@@ -92,8 +92,8 @@ typedef struct {
 	int focus_first;     /* default: FLV_KEY_HOME */
 	int focus_last;      /* default: FLV_KEY_END  */
 
-	/* --- Activate the focused widget (default button) --- */
-	int activate;        /* default: FLV_KEY_ENTER */
+	/* --- Click on widget --- */
+	int click;        /* default: FLV_KEY_ENTER */
 } flv_keybindings;
 
 /* Global variable the user can modify in their main() */
@@ -259,13 +259,11 @@ struct flv_widget {
 	/* --- Events (Optional) --------------------------- */
 	flv_widget_event_fn on_focus_in;
 	flv_widget_event_fn on_focus_out;
-	flv_widget_event_fn on_activate;
 	flv_widget_event_fn on_content_change;
 	flv_widget_event_fn on_click;
 
 	void *on_focus_in_user;
 	void *on_focus_out_user;
-	void *on_activate_user;
 	void *on_content_change_user;
 	void *on_click_user;
 
@@ -510,11 +508,6 @@ static inline void flv_widget_set_enabled(flv_widget *w, int enabled)
 		flv_widget_set_focused(w, 0);
 }
 
-static inline void flv_widget_emit_activate(flv_widget *w)
-{
-	if (w && w->on_activate) w->on_activate(w, w->on_activate_user);
-}
-
 static inline void flv_widget_emit_content_change(flv_widget *w)
 {
 	if (w && w->on_content_change)
@@ -556,6 +549,97 @@ static inline void flv_widget_emit_click(flv_widget *w)
 		flv_widget_flash_start(w, 150);
 
 	if (w->on_click) w->on_click(w, w->on_click_user);
+}
+
+/*
+ * flv_widget_add_event_listener - Subscribe a callback to a widget event.
+ *
+ * Equivalent to assigning the corresponding on_* and on_*_user
+ * fields directly, but with a uniform API across all event kinds:
+ *
+ *     // These two are identical:
+ *     btn->base.on_click      = my_handler;
+ *     btn->base.on_click_user = my_ctx;
+ *
+ *     flv_widget_add_event_listener((flv_widget *)btn,
+ *                                   FLV_EVENT_CLICK, my_handler, my_ctx);
+ *
+ * Only one listener per (widget, kind) is supported. Calling this
+ * function twice for the same kind replaces the previous
+ * subscription (last writer wins). Passing fn = NULL is equivalent
+ * to flv_widget_remove_event_listener().
+ *
+ * This is a convenience wrapper. There is no hidden state: the
+ * callback lives in the same on_* field that direct assignment
+ * would touch, so the two styles compose freely. If you prefer
+ * direct assignment, use it; there is no correctness penalty.
+ *
+ * The kind enum (flv_event_kind in event/event.h) enumerates the
+ * available event types. Unknown kinds are ignored (safe no-op).
+ */
+static inline void flv_widget_add_event_listener(flv_widget *w,
+												 flv_event_kind kind,
+												 flv_widget_event_fn fn,
+												 void *user)
+{
+	if (!w) return;
+
+	switch (kind)
+	{
+		case FLV_EVENT_FOCUS_IN:
+			w->on_focus_in      = fn;
+			w->on_focus_in_user = user;
+			break;
+
+		case FLV_EVENT_FOCUS_OUT:
+			w->on_focus_out      = fn;
+			w->on_focus_out_user = user;
+			break;
+
+		case FLV_EVENT_CONTENT_CHANGE:
+			w->on_content_change      = fn;
+			w->on_content_change_user = user;
+			break;
+
+		case FLV_EVENT_CLICK:
+			w->on_click      = fn;
+			w->on_click_user = user;
+			break;
+	}
+}
+
+/*
+ * flv_widget_remove_event_listener - Unsubscribe from a widget event.
+ *
+ * Equivalent to setting the corresponding on_* field to NULL.
+ * Safe on NULL widgets and unknown kinds.
+ */
+static inline void flv_widget_remove_event_listener(flv_widget *w,
+													flv_event_kind kind)
+{
+	flv_widget_add_event_listener(w, kind, NULL, NULL);
+}
+
+/*
+ * flv_widget_has_listener - Test whether a widget has a listener
+ * for the given event kind.
+ *
+ * Reads the corresponding on_* field directly, so it stays in sync
+ * with both the facade and direct field assignment.
+ */
+static inline int flv_widget_has_listener(const flv_widget *w,
+										  flv_event_kind kind)
+{
+	if (!w) return 0;
+
+	switch (kind)
+	{
+		case FLV_EVENT_FOCUS_IN:       return w->on_focus_in       != NULL;
+		case FLV_EVENT_FOCUS_OUT:      return w->on_focus_out      != NULL;
+		case FLV_EVENT_CONTENT_CHANGE: return w->on_content_change != NULL;
+		case FLV_EVENT_CLICK:          return w->on_click          != NULL;
+	}
+	return 0;
 }
 
 /* ---- Mouse handling ---- */

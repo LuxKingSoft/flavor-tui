@@ -35,7 +35,7 @@ flv_keybindings flv_global_keys = {
 	.focus_page_down = FLV_KEY_PAGE_DOWN,
 	.focus_first     = FLV_KEY_HOME,
 	.focus_last      = FLV_KEY_END,
-	.activate        = FLV_KEY_ENTER,
+	.click           = FLV_KEY_ENTER,
 };
 
 /*
