@@ -54,8 +54,7 @@
  *
  *     on_focus_in       / on_focus_out       via flv_widget_set_focused()
  *     on_content_change                      via flv_widget_emit_content_change()
- *     ....
- *
+ *     on_click                               via flv_widget_emit_click()
  *   Assigning w->focused directly skips the callbacks and is not
  *   recommended. Assigning w->enabled directly is also not recommended: use
  *   flv_widget_set_enabled(), which clears the focus if necessary.
