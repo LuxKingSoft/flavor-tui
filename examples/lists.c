@@ -77,8 +77,8 @@ int main(void)
 		flv_list_add(list2, buf);
 	}
 
-	flv_list_set_on_activate(list1, on_activate, win);
-	flv_list_set_on_activate(list2, on_activate, win);
+	flv_list_set_on_item_click(list1, on_activate, win);
+	flv_list_set_on_item_click(list2, on_activate, win);
 
 	list_focus_ctx ctx1 = { win, "List 1" };
 	list_focus_ctx ctx2 = { win, "List 2" };
