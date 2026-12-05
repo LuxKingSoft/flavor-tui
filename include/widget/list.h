@@ -53,7 +53,7 @@
  *   The list does not flash on click by default. To enable the
  *   generic click flash:
  *
- *       l->base.theme.pressed.bg.attrs |= FLV_ATTR_REVERSE;
+ *       l->base.theme.active.bg.attrs |= FLV_ATTR_REVERSE;
  */
 
 typedef struct flv_list flv_list;

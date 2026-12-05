@@ -414,7 +414,7 @@ flv_scrollbar *flv_scrollbar_new(flv_scrollbar_orientation dir,
 
 	/* Default disabled state: normal style + DIM attribute. */
 	flv_widget_init_disabled_from_normal(&sb->base);
-	sb->base.theme.pressed = sb->base.theme.normal;
+	sb->base.theme.active = sb->base.theme.normal;
 
 	return sb;
 }

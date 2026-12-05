@@ -299,12 +299,12 @@ flv_layout *flv_layout_new(flv_layout_dir dir)
 	l->base.theme.normal.bg      = flv_style_default();
 	l->base.theme.hover.border   = flv_border_none();
 	l->base.theme.hover.bg       = flv_style_default();
-	l->base.theme.focused.border = flv_border_none();
-	l->base.theme.focused.bg     = flv_style_default();
+	l->base.theme.focus.border = flv_border_none();
+	l->base.theme.focus.bg     = flv_style_default();
 
 	/* Default disabled state: normal style + DIM attribute. */
 	flv_widget_init_disabled_from_normal(&l->base);
-	l->base.theme.pressed = l->base.theme.normal;
+	l->base.theme.active = l->base.theme.normal;
 
 	return l;
 }

@@ -238,11 +238,11 @@ flv_text *flv_text_new(const char *text)
 	t->base.theme.normal.bg      = base_st;
 	t->base.theme.hover.border   = flv_border_none();
 	t->base.theme.hover.bg       = base_st;
-	t->base.theme.focused.border = flv_border_none();
-	t->base.theme.focused.bg     = base_st;
+	t->base.theme.focus.border = flv_border_none();
+	t->base.theme.focus.bg     = base_st;
 
 	flv_widget_init_disabled_from_normal(&t->base);
-	t->base.theme.pressed = t->base.theme.normal;
+	t->base.theme.active = t->base.theme.normal;
 
 	t->base.rect = flv_rect_make(0, 0, 0, 1);
 	return t;

@@ -559,12 +559,12 @@ flv_form *flv_form_new(void)
 	f->base.theme.normal.bg      = flv_style_default();
 	f->base.theme.hover.border   = flv_border_none();
 	f->base.theme.hover.bg       = flv_style_default();
-	f->base.theme.focused.border = flv_border_none();
-	f->base.theme.focused.bg     = flv_style_default();
+	f->base.theme.focus.border = flv_border_none();
+	f->base.theme.focus.bg     = flv_style_default();
 
 	/* Default disabled state: normal style + DIM attribute. */
 	flv_widget_init_disabled_from_normal(&f->base);
-	f->base.theme.pressed = f->base.theme.normal;
+	f->base.theme.active = f->base.theme.normal;
 
 	return f;
 }

@@ -184,7 +184,7 @@ int main(void)
 	link->base.rect.h = 1;
 	link->base.theme.normal.bg  = flv_style_make(6,  FLV_COLOR_TRANSPARENT, 0);
 	link->base.theme.hover.bg   = flv_style_make(0,  6, FLV_ATTR_BOLD);          /* negro sobre cyan */
-	link->base.theme.focused.bg = flv_style_make(0, 11, FLV_ATTR_BOLD | FLV_ATTR_UNDERLINE); /* negro sobre amarillo */
+	link->base.theme.focus.bg = flv_style_make(0, 11, FLV_ATTR_BOLD | FLV_ATTR_UNDERLINE); /* negro sobre amarillo */
 	link->base.on_click      = on_link_click;
 	link->base.on_click_user = NULL;   /* se asigna abajo, tras crear status */
 	flv_text_set_focusable(link, 1);

@@ -49,9 +49,9 @@
  * Click behavior:
  *   This widget does not allow click flash effect by default. If you want
  *   particularly this effect in a widget of this type, you should assign
- *   theme.pressed to a style that differs from theme.normal, e.g.:
+ *   theme.active to a style that differs from theme.normal, e.g.:
  *
- *       text->base.theme.pressed.bg.attrs |= FLV_ATTR_REVERSE;
+ *       text->base.theme.active.bg.attrs |= FLV_ATTR_REVERSE;
  *
  */
 typedef enum {

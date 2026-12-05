@@ -561,7 +561,7 @@ flv_window *flv_window_new(void)
 
 	/* Default disabled theme: normal theme + DIM. */
 	flv_widget_init_disabled_from_normal(&w->base);
-	w->base.theme.pressed = w->base.theme.normal;
+	w->base.theme.active = w->base.theme.normal;
 
 
 	w->focused_index  = -1;

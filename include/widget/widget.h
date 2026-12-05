@@ -137,15 +137,14 @@ typedef struct {
  * When pressed is visually identical to normal (see
  * flv_widget_state_equal), flv_widget_emit_click() does not start
  * a flash on click: there would be nothing to see. Widgets that
- * want press feedback override theme.pressed via
- * flv_widget_init_pressed_from_normal() or by assigning colors
+ * want press feedback override theme.active by assigning colors
  * directly.
  */
 typedef struct {
 	flv_widget_state normal;
 	flv_widget_state hover;
-	flv_widget_state focused;
-	flv_widget_state pressed;
+	flv_widget_state focus;
+	flv_widget_state active;
 	flv_widget_state disabled;
 } flv_widget_theme;
 
@@ -361,14 +360,14 @@ static inline int flv_widget_handle_key(flv_widget *w, int key)
  * flv_widget_get_state - Returns the active visual state based on
  * focus and hover status.
  *
- * * Selection priority (flv_widget_get_state):
+ * Selection priority (flv_widget_get_state):
  *   disabled > pressed > focused > hover > normal
  */
 static inline const flv_widget_state *flv_widget_get_state(const flv_widget *w)
 {
 	if (!w->enabled) return &w->theme.disabled;
-	if (w->is_flashing) return &w->theme.pressed;
-	if (w->focused)  return &w->theme.focused;
+	if (w->is_flashing) return &w->theme.active;
+	if (w->focused)  return &w->theme.focus;
 	if (w->hovered)  return &w->theme.hover;
 	return &w->theme.normal;
 }
@@ -378,7 +377,7 @@ static inline const flv_widget_state *flv_widget_get_state(const flv_widget *w)
  *
  * Duration in milliseconds. Recommended: 150 (matches the delay a
  * user perceives as "instant" while still being visible). The
- * widget renders with theme.pressed until the deadline, then
+ * widget renders with theme.active until the deadline, then
  * flv_widget_tick() clears it.
  */
 static inline void flv_widget_flash_start(flv_widget *w, int duration_ms)
@@ -434,37 +433,12 @@ static inline void flv_widget_init_disabled_from_normal(flv_widget *w)
 }
 
 /*
- * flv_widget_init_pressed_from_normal - Initialize theme.pressed
- * starting from theme.normal with FLV_ATTR_REVERSE on both bg and
- * border_color.
- *
- * The default is a simple "inverted" flash: short, unambiguous,
- * and works on every palette. Widgets can override individual
- * fields (bg color, border style, etc.) for a more distinctive
- * look. Call it once from each constructor, right after configuring
- * theme.normal.
- *
- * NOTE: this is opt-in, not opt-out. Only widgets whose UX implies
- * a physical "press" should call it (currently: button). Container
- * and text-input widgets leave theme.pressed == theme.normal so
- * that flv_widget_emit_click() skips the flash entirely. The
- * analogy is CSS :active - <button> has it by default, <div
- * onclick="..."> does not.
- */
-static inline void flv_widget_init_pressed_from_normal(flv_widget *w)
-{
-	w->theme.pressed = w->theme.normal;
-	w->theme.pressed.bg.attrs           |= FLV_ATTR_REVERSE;
-	w->theme.pressed.border_color.attrs |= FLV_ATTR_REVERSE;
-}
-
-/*
  * flv_widget_state_equal - True if two states render identically.
  *
  * Uses the per-field equality helpers in attr.h and border.h.
  * This is the check flv_widget_emit_click() uses to decide
  * whether a click flash would actually be visible: if
- * theme.pressed and theme.normal are equal, the flash is a no-op
+ * theme.active and theme.normal are equal, the flash is a no-op
  * and is skipped.
  */
 static inline int flv_widget_state_equal(const flv_widget_state *a,
@@ -518,7 +492,7 @@ static inline void flv_widget_emit_content_change(flv_widget *w)
  * flv_widget_emit_click - Fire the click event and (optionally) flash.
  *
  * The click callback ALWAYS fires if assigned. The flash is an
- * independent visual side-effect and is skipped when theme.pressed
+ * independent visual side-effect and is skipped when theme.active
  * is visually identical to theme.normal:
  *
  *   - Widgets that want the "button press" look call
@@ -527,12 +501,12 @@ static inline void flv_widget_emit_content_change(flv_widget *w)
  *     normal + REVERSE, which is visible, so the flash runs.
  *
  *   - Widgets that should not flash by default (textbox, text,
- *     list, form, layout, window) leave theme.pressed ==
+ *     list, form, layout, window) leave theme.active ==
  *     theme.normal. The check detects this and skips the flash.
  *     The click still fires; the widget just does not animate.
  *
  *   - Users can opt any widget in or out at runtime by assigning
- *     theme.pressed. Setting it equal to theme.normal disables the
+ *     theme.active. Setting it equal to theme.normal disables the
  *     flash for that widget; setting it to a distinct style enables
  *     it with their own look (colors, border, etc.).
  *
@@ -545,7 +519,7 @@ static inline void flv_widget_emit_click(flv_widget *w)
 {
 	if (!w) return;
 
-	if (!flv_widget_state_equal(&w->theme.pressed, &w->theme.normal))
+	if (!flv_widget_state_equal(&w->theme.active, &w->theme.normal))
 		flv_widget_flash_start(w, 150);
 
 	if (w->on_click) w->on_click(w, w->on_click_user);

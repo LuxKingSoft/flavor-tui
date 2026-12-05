@@ -25,12 +25,12 @@
  * Click behavior:
  *   A left click repositions the cursor to the clicked cell and
  *   fires base.on_click if assigned. The textbox does NOT flash on
- *   click: its theme.pressed is equal to theme.normal by default.
+ *   click: its theme.active is equal to theme.normal by default.
  *
- *   To enable a click flash, assign theme.pressed to a style that
+ *   To enable a click flash, assign theme.active to a style that
  *   differs from theme.normal, e.g.:
  *
- *       tb->base.theme.pressed.bg.attrs |= FLV_ATTR_REVERSE;
+ *       tb->base.theme.active.bg.attrs |= FLV_ATTR_REVERSE;
  *
  *   The click still repositions the cursor and fires on_click; the
  *   flash is purely a visual side-effect.

@@ -506,8 +506,8 @@ static int textbox_handle_key(flv_widget *base, int key)
 			key == FLV_KEY_PAGE_UP || key == FLV_KEY_PAGE_DOWN) return 0;
 	}
 
-	int pad_x = tb->base.theme.focused.border.enabled ? 1 : 0;
-	int pad_y = tb->base.theme.focused.border.enabled ? 1 : 0;
+	int pad_x = tb->base.theme.focus.border.enabled ? 1 : 0;
+	int pad_y = tb->base.theme.focus.border.enabled ? 1 : 0;
 	int view_w = tb->base.rect.w - 2 * pad_x;
 	int view_h = tb->base.rect.h - 2 * pad_y;
 	if (view_w <= 0 || view_h <= 0) return 0;
@@ -824,18 +824,18 @@ flv_textbox *flv_textbox_new(int width, int height, int flags)
 	tb->base.theme.hover.border_color = flv_style_default();
 	tb->base.theme.hover.bg = flv_style_make(FLV_COLOR_DEFAULT, 4, 0);
 
-	tb->base.theme.focused.border = flv_border_double();
-	tb->base.theme.focused.border_color = flv_style_default();
-	tb->base.theme.focused.bg = flv_style_make(15, 4, 0);
+	tb->base.theme.focus.border = flv_border_double();
+	tb->base.theme.focus.border_color = flv_style_default();
+	tb->base.theme.focus.bg = flv_style_make(15, 4, 0);
 
 	flv_widget_init_disabled_from_normal(&tb->base);
 	/*
 	 * Textbox is not a button: clicking it positions the cursor,
 	 * it does not "press" anything. Default to a no-op pressed
 	 * state (same as normal) so no flash runs on click. Users who
-	 * want the flash can assign theme.pressed explicitly.
+	 * want the flash can assign theme.active explicitly.
 	 */
-	tb->base.theme.pressed = tb->base.theme.normal;
+	tb->base.theme.active = tb->base.theme.normal;
 
 	tb->base.rect = flv_rect_make(0, 0, width, height);
 	return tb;

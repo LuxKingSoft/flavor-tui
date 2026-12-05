@@ -206,22 +206,18 @@ flv_button *flv_button_new(const char *label,
 	b->base.theme.hover.bg       = flv_style_make(FLV_COLOR_DEFAULT, FLV_COLOR_DEFAULT, FLV_ATTR_BOLD);
 	b->base.theme.hover.border_color = flv_style_default();
 
-	b->base.theme.focused.border = flv_border_double();
-	b->base.theme.focused.bg     = flv_style_make(FLV_COLOR_DEFAULT, FLV_COLOR_DEFAULT,
+	b->base.theme.focus.border = flv_border_double();
+	b->base.theme.focus.bg     = flv_style_make(FLV_COLOR_DEFAULT, FLV_COLOR_DEFAULT,
 												  FLV_ATTR_BOLD);
-	b->base.theme.focused.border_color = flv_style_default();
+	b->base.theme.focus.border_color = flv_style_default();
 
 	/* Default disabled state: normal style + DIM attribute. */
 	flv_widget_init_disabled_from_normal(&b->base);
-	b->base.theme.pressed = b->base.theme.normal;
+	b->base.theme.active = b->base.theme.normal;
 
 	/* Button-specific: default pressed is bright (was style_pressed). */
-	b->base.theme.pressed.bg = flv_style_make(0, 7, FLV_ATTR_BOLD);
-	b->base.theme.pressed.border = flv_border_double();
-
-	/* Busy: DIM on the normal theme, so it reads as "not clickable yet". */
-	b->style_busy    = flv_style_make(FLV_COLOR_DEFAULT, FLV_COLOR_DEFAULT,
-									  FLV_ATTR_DIM);
+	b->base.theme.active.bg = flv_style_make(0, 7, FLV_ATTR_BOLD);
+	b->base.theme.active.border = flv_border_double();
 
 	/* Default size: wide enough for "OK", tall enough for a frame. */
 	b->base.rect = flv_rect_make(0, 0, 15, 3);

@@ -104,9 +104,9 @@ int main(void)
 	in1->base.theme.hover.border = flv_border_single();
 	in1->base.theme.hover.border_color = flv_style_make(3, FLV_COLOR_DEFAULT, 0);
 	in1->base.theme.hover.bg = flv_style_make(FLV_COLOR_DEFAULT, 8, 0);
-	in1->base.theme.focused.border = flv_border_double();
-	in1->base.theme.focused.border_color = flv_style_make(6, FLV_COLOR_DEFAULT, 0);
-	in1->base.theme.focused.bg = flv_style_make(15, 4, 0);
+	in1->base.theme.focus.border = flv_border_double();
+	in1->base.theme.focus.border_color = flv_style_make(6, FLV_COLOR_DEFAULT, 0);
+	in1->base.theme.focus.bg = flv_style_make(15, 4, 0);
 	add_labeled_input(form, in1, "Input 1");
 
 	flv_textbox *in2 = flv_textbox_new(30, 4, FLV_TEXTBOX_SINGLE_LINE | FLV_TEXTBOX_VERTICAL_CENTER);
@@ -116,9 +116,9 @@ int main(void)
 	in2->base.theme.hover.border = flv_border_double();
 	in2->base.theme.hover.border_color = flv_style_make(5, FLV_COLOR_DEFAULT, 0);
 	in2->base.theme.hover.bg = flv_style_make(15, 5, 0);
-	in2->base.theme.focused.border = flv_border_single();
-	in2->base.theme.focused.border_color = flv_style_make(11, FLV_COLOR_DEFAULT, 0);
-	in2->base.theme.focused.bg = flv_style_make(0, 11, 0);
+	in2->base.theme.focus.border = flv_border_single();
+	in2->base.theme.focus.border_color = flv_style_make(11, FLV_COLOR_DEFAULT, 0);
+	in2->base.theme.focus.bg = flv_style_make(0, 11, 0);
 	add_labeled_input(form, in2, "Input 2");
 
 	flv_textbox *in3 = flv_textbox_new(30, 3, FLV_TEXTBOX_SINGLE_LINE);
@@ -128,9 +128,9 @@ int main(void)
 	in3->base.theme.hover.border = flv_border_heavy();
 	in3->base.theme.hover.border_color = flv_style_make(4, FLV_COLOR_DEFAULT, 0);
 	in3->base.theme.hover.bg = flv_style_make(FLV_COLOR_DEFAULT, 8, 0);
-	in3->base.theme.focused.border = flv_border_double();
-	in3->base.theme.focused.border_color = flv_style_make(1, FLV_COLOR_DEFAULT, 0);
-	in3->base.theme.focused.bg = flv_style_default();
+	in3->base.theme.focus.border = flv_border_double();
+	in3->base.theme.focus.border_color = flv_style_make(1, FLV_COLOR_DEFAULT, 0);
+	in3->base.theme.focus.bg = flv_style_default();
 	add_labeled_input(form, in3, "Input 3");
 
 	flv_textbox *in4 = flv_textbox_new(30, 4, FLV_TEXTBOX_SINGLE_LINE);
@@ -140,9 +140,9 @@ int main(void)
 	in4->base.theme.hover.border = flv_border_single();
 	in4->base.theme.hover.border_color = flv_style_make(8, FLV_COLOR_DEFAULT, 0);
 	in4->base.theme.hover.bg = flv_style_make(15, 8, 0);
-	in4->base.theme.focused.border = flv_border_double();
-	in4->base.theme.focused.border_color = flv_style_make(0, FLV_COLOR_DEFAULT, 0);
-	in4->base.theme.focused.bg = flv_style_make(0, 15, 0);
+	in4->base.theme.focus.border = flv_border_double();
+	in4->base.theme.focus.border_color = flv_style_make(0, FLV_COLOR_DEFAULT, 0);
+	in4->base.theme.focus.bg = flv_style_make(0, 15, 0);
 	add_labeled_input(form, in4, "Input 4");
 
 	flv_textbox *in5 = flv_textbox_new(30, 5, FLV_TEXTBOX_SINGLE_LINE | FLV_TEXTBOX_VERTICAL_CENTER);
@@ -152,9 +152,9 @@ int main(void)
 	in5->base.theme.hover.border = flv_border_double();
 	in5->base.theme.hover.border_color = flv_style_make(11, FLV_COLOR_DEFAULT, 0);
 	in5->base.theme.hover.bg = flv_style_make(0, 11, 0);
-	in5->base.theme.focused.border = flv_border_single();
-	in5->base.theme.focused.border_color = flv_style_make(0, FLV_COLOR_DEFAULT, 0);
-	in5->base.theme.focused.bg = flv_style_make(0, 15, 0);
+	in5->base.theme.focus.border = flv_border_single();
+	in5->base.theme.focus.border_color = flv_style_make(0, FLV_COLOR_DEFAULT, 0);
+	in5->base.theme.focus.bg = flv_style_make(0, 15, 0);
 	add_labeled_input(form, in5, "Input 5");
 
 	flv_textbox *in6 = flv_textbox_new(30, 6, FLV_TEXTBOX_SINGLE_LINE | FLV_TEXTBOX_VERTICAL_CENTER);
@@ -164,9 +164,9 @@ int main(void)
 	in6->base.theme.hover.border = flv_border_double();
 	in6->base.theme.hover.border_color = flv_style_make(11, FLV_COLOR_DEFAULT, 0);
 	in6->base.theme.hover.bg = flv_style_make(0, 11, 0);
-	in6->base.theme.focused.border = flv_border_single();
-	in6->base.theme.focused.border_color = flv_style_make(0, FLV_COLOR_DEFAULT, 0);
-	in6->base.theme.focused.bg = flv_style_make(0, 15, 0);
+	in6->base.theme.focus.border = flv_border_single();
+	in6->base.theme.focus.border_color = flv_style_make(0, FLV_COLOR_DEFAULT, 0);
+	in6->base.theme.focus.bg = flv_style_make(0, 15, 0);
 	add_labeled_input(form, in6, "Input 6");
 
 	flv_textbox *area1 = flv_textbox_new(30, 6, FLV_TEXTBOX_WORD_WRAP | FLV_TEXTBOX_VSCROLL);
@@ -176,9 +176,9 @@ int main(void)
 	area1->base.theme.hover.border = flv_border_single();
 	area1->base.theme.hover.border_color = flv_style_make(3, FLV_COLOR_DEFAULT, 0);
 	area1->base.theme.hover.bg = flv_style_make(FLV_COLOR_DEFAULT, 8, 0);
-	area1->base.theme.focused.border = flv_border_double();
-	area1->base.theme.focused.border_color = flv_style_make(11, FLV_COLOR_DEFAULT, 0);
-	area1->base.theme.focused.bg = flv_style_make(0, 11, 0);
+	area1->base.theme.focus.border = flv_border_double();
+	area1->base.theme.focus.border_color = flv_style_make(11, FLV_COLOR_DEFAULT, 0);
+	area1->base.theme.focus.bg = flv_style_make(0, 11, 0);
 	add_labeled_input(form, area1, "Textarea 1");
 
 	flv_textbox *area2 = flv_textbox_new(30, 6, FLV_TEXTBOX_HSCROLL | FLV_TEXTBOX_VSCROLL);
@@ -187,9 +187,9 @@ int main(void)
 	area2->base.theme.hover.border = flv_border_single();
 	area2->base.theme.hover.border_color = flv_style_make(15, FLV_COLOR_DEFAULT, 0);
 	area2->base.theme.hover.bg = flv_style_make(0, 14, 0);
-	area2->base.theme.focused.border = flv_border_double();
-	area2->base.theme.focused.border_color = flv_style_make(0, FLV_COLOR_DEFAULT, 0);
-	area2->base.theme.focused.bg = flv_style_make(15, 0, 0);
+	area2->base.theme.focus.border = flv_border_double();
+	area2->base.theme.focus.border_color = flv_style_make(0, FLV_COLOR_DEFAULT, 0);
+	area2->base.theme.focus.bg = flv_style_make(15, 0, 0);
 	add_labeled_input(form, area2, "Textarea 2");
 
 	flv_widget *widgets[] = {

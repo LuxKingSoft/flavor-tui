@@ -29,9 +29,9 @@ static void apply_form_theme(flv_form *f, int normal_c, int hover_c, int focus_c
 	f->base.theme.hover.border_color  = flv_style_make(hover_c, FLV_COLOR_DEFAULT, FLV_ATTR_BOLD);
 	f->base.theme.hover.bg       = flv_style_default(); /* Transparent */
 
-	f->base.theme.focused.border = flv_border_double();
-	f->base.theme.focused.border_color = flv_style_make(focus_c, FLV_COLOR_DEFAULT, FLV_ATTR_BOLD);
-	f->base.theme.focused.bg     = flv_style_default(); /* Transparent: do not cover children */
+	f->base.theme.focus.border = flv_border_double();
+	f->base.theme.focus.border_color = flv_style_make(focus_c, FLV_COLOR_DEFAULT, FLV_ATTR_BOLD);
+	f->base.theme.focus.bg     = flv_style_default(); /* Transparent: do not cover children */
 }
 
 static void apply_left_textbox_theme(flv_textbox *tb)
@@ -44,9 +44,9 @@ static void apply_left_textbox_theme(flv_textbox *tb)
 	tb->base.theme.hover.border_color  = flv_style_make(3, FLV_COLOR_DEFAULT, 0); /* Yellow */
 	tb->base.theme.hover.bg       = flv_style_make(15, 8, 0); /* White on Dark Gray */
 
-	tb->base.theme.focused.border = flv_border_heavy();
-	tb->base.theme.focused.border_color = flv_style_make(6, FLV_COLOR_DEFAULT, 0); /* Cyan */
-	tb->base.theme.focused.bg     = flv_style_make(0, 11, 0); /* Black on Bright Yellow */
+	tb->base.theme.focus.border = flv_border_heavy();
+	tb->base.theme.focus.border_color = flv_style_make(6, FLV_COLOR_DEFAULT, 0); /* Cyan */
+	tb->base.theme.focus.bg     = flv_style_make(0, 11, 0); /* Black on Bright Yellow */
 }
 
 static void apply_right_textbox_theme(flv_textbox *tb)
@@ -59,9 +59,9 @@ static void apply_right_textbox_theme(flv_textbox *tb)
 	tb->base.theme.hover.border_color  = flv_style_make(3, FLV_COLOR_DEFAULT, 0); /* Yellow */
 	tb->base.theme.hover.bg       = flv_style_make(15, 8, 0); /* White on Dark Gray */
 
-	tb->base.theme.focused.border = flv_border_heavy();
-	tb->base.theme.focused.border_color = flv_style_make(1, FLV_COLOR_DEFAULT, 0); /* Red */
-	tb->base.theme.focused.bg     = flv_style_make(15, 1, 0); /* White on Red */
+	tb->base.theme.focus.border = flv_border_heavy();
+	tb->base.theme.focus.border_color = flv_style_make(1, FLV_COLOR_DEFAULT, 0); /* Red */
+	tb->base.theme.focus.bg     = flv_style_make(15, 1, 0); /* White on Red */
 }
 
 static void set_margin(flv_widget *w, int t, int r, int b, int l)

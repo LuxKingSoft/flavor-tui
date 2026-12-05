@@ -118,10 +118,9 @@ int main(void)
 	b_none->base.theme.normal.bg      = flv_style_make(15, 4, 0);
 	b_none->base.theme.hover.border   = flv_border_none();
 	b_none->base.theme.hover.bg       = flv_style_make(15, 8, 0);
-	b_none->base.theme.focused.border = flv_border_none();
-	b_none->base.theme.focused.bg     = flv_style_make(15, 1, FLV_ATTR_BOLD);
-	flv_widget_init_pressed_from_normal(&b_none->base);
-	b_none->base.theme.pressed.bg     = flv_style_make(15, 3, FLV_ATTR_BOLD);
+	b_none->base.theme.focus.border = flv_border_none();
+	b_none->base.theme.focus.bg     = flv_style_make(15, 1, FLV_ATTR_BOLD);
+	b_none->base.theme.active.bg     = flv_style_make(15, 3, FLV_ATTR_BOLD);
 	flv_button_set_size(b_none, 12, 3);
 	flv_layout_add(row2, (flv_widget *)b_none);
 
@@ -176,9 +175,9 @@ int main(void)
 	flv_button *b_flash = flv_button_new("Flash demo", on_flash_click,
 										 flash_status);
 	/* Override the default pressed style with a loud yellow flash. */
-	b_flash->base.theme.pressed.bg           = flv_style_make(0, 3, FLV_ATTR_BOLD);
-	b_flash->base.theme.pressed.border       = flv_border_double();
-	b_flash->base.theme.pressed.border_color =
+	b_flash->base.theme.active.bg           = flv_style_make(0, 3, FLV_ATTR_BOLD);
+	b_flash->base.theme.active.border       = flv_border_double();
+	b_flash->base.theme.active.border_color =
 	flv_style_make(11, FLV_COLOR_DEFAULT, FLV_ATTR_BOLD);
 	flv_button_set_size(b_flash, 15, 3);
 	flv_form_add(form, (flv_widget *)b_flash);
