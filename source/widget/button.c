@@ -12,21 +12,29 @@
  * handles keyboard and mouse input to trigger a click event.
  *
  * Click event flow:
- *   - Keyboard: Enter, Space, or Carriage Return fires the generic
- *     click event directly.
- *   - Mouse: PRESS sets the pressed state, RELEASE clears it. The
- *     actual click callback is fired by the global mouse dispatcher
- *     on FLV_MOUSE_EVENT_CLICK, which ensures a single callback per
- *     complete click gesture.
+ *   - Keyboard: Enter, Space, or Carriage Return calls
+ *     flv_widget_emit_click(), which fires base.on_click and starts
+ *     the 150ms pressed flash (only if theme.active differs from
+ *     theme.normal).
+ *   - Mouse: PRESS starts a sticky flash (visual feedback for as
+ *     long as the button is held). RELEASE clears the sticky flash.
+ *     If the release happens inside the button, the dispatcher then
+ *     emits CLICK, which calls flv_widget_emit_click() and starts
+ *     the 150ms flash. If the release happens outside (slide-off),
+ *     no CLICK is emitted and on_click does not fire.
  */
 
 /*
  * button_draw - Render the button on the canvas.
  *
- * The button uses the widget state (normal, hover, focused, disabled)
- * to determine its background and border. If the user is pressing
- * the mouse button, the `style_pressed` overrides the background to
- * provide visual feedback.
+ * The button uses the widget state (normal, hover, focused, pressed,
+ * disabled) to determine its background and border. The pressed
+ * state is returned by flv_widget_get_state() while a flash is
+ * active: brief (150ms) after keyboard activation or a completed
+ * click, sticky (until RELEASE) while the mouse is held. When the
+ * widget is disabled (base.enabled == 0), flv_widget_get_state
+ * returns theme.disabled and the pressed flash is never shown
+ * because the click handler is not reached.
  *
  * The label is centered horizontally and vertically within the rect.
  * The horizontal centering uses flv_utf8_strlen to count visual
@@ -35,30 +43,13 @@
 static void button_draw(flv_widget *base, flv_canvas *c)
 {
 	flv_button *b = (flv_button *)base;
-	flv_rect r = b->base.rect;
+	flv_rect    r = b->base.rect;
 
 	/* get_state resolves normal/hover/focused/pressed flash */
 	const flv_widget_state *state = flv_widget_get_state(base);
 	flv_style        s    = state->bg;
 	flv_border_style bst  = state->border;
 	flv_style        bc   = state->border_color;
-
-	/* Busy is a button-specific override on top of the state.
-	 *
-	 * Style priority:
-	 *   1. busy     (user-controlled, persistent)
-	 *   2. pressing (mouse-only, transient)
-	 *   3. theme    (normal/hover/focused/disabled)
-	 *
-	 * busy wins over pressing because a user clicking PRESS then
-	 * triggering an async op that sets is_busy=1 should see the
-	 * busy style, not the momentary press.
-	 */
-	if (b->is_busy)
-	{
-		s = b->style_busy;
-		bc.attrs |= FLV_ATTR_DIM;
-	}
 
 	/* Fill the background */
 	flv_canvas_fill(c, r, ' ', s);
@@ -94,18 +85,6 @@ static int button_handle_key(flv_widget *base, int key)
 	flv_button *b = (flv_button *)base;
 	if (!b->base.enabled || !b->base.focused) return 0;
 
-	/* Busy swallows every activation key. Other keys pass through. */
-	if (b->is_busy)
-	{
-		/* Returns 1 to mark the event as consumed */
-		if (key == FLV_KEY_ENTER || key == FLV_KEY_LINEFEED ||
-			key == FLV_KEY_SPACE)
-		{
-			return 1;
-		}
-		return 0;
-	}
-
 	if (key == FLV_KEY_ENTER || key == FLV_KEY_LINEFEED ||
 		key == FLV_KEY_SPACE)
 	{
@@ -120,11 +99,17 @@ static int button_handle_key(flv_widget *base, int key)
  * button_handle_mouse - Process mouse input.
  *
  * MOVE: Updates the hover state.
- * PRESS: If inside the button, sets `is_pressing` for visual feedback.
- * RELEASE: Clears `is_pressing`. The click callback is NOT fired here;
- *          it is fired by the global dispatcher on FLV_MOUSE_EVENT_CLICK.
- *          This prevents double-firing if the terminal sends both
- *          RELEASE and CLICK events.
+ * PRESS: If inside the button, starts a sticky flash (visual feedback
+ *        for as long as the mouse is held) and returns 1 so the
+ *        dispatcher captures the pointer.
+ * RELEASE: Clears the sticky flash and returns 1. The click callback
+ *          is NOT fired here; it is fired by the global dispatcher on
+ *          the following FLV_MOUSE_EVENT_CLICK, which also starts the
+ *          150ms flash. This prevents double-firing if the terminal
+ *          sends both RELEASE and CLICK events, and it handles
+ *          slide-off correctly: the sticky is stopped on RELEASE
+ *          whether inside or outside the button, but the dispatcher
+ *          only emits CLICK when the release was inside.
  */
 static int button_handle_mouse(flv_widget *base, flv_mouse_event ev, int x, int y)
 {
@@ -138,15 +123,25 @@ static int button_handle_mouse(flv_widget *base, flv_mouse_event ev, int x, int 
 	}
 
 	if (ev == FLV_MOUSE_EVENT_PRESS && inside) {
+		/*
+		 * Sticky flash: visual feedback for as long as the mouse is
+		 * held. Cleared on the matching RELEASE (whether inside or
+		 * outside the button), so slide-off-to-cancel still ends the
+		 * pressed state cleanly.
+		 */
+		flv_widget_flash_sticky(base);
 		return 1;
 	}
 
 	if (ev == FLV_MOUSE_EVENT_RELEASE) {
 		/*
-		 * Only clear the pressed visual. The click callback fires
-		 * later, on FLV_MOUSE_EVENT_CLICK, from the dispatcher
-		 * through base.on_click. Doing it here would double-fire.
+		 * Always clear the sticky flash. If the release was inside
+		 * the button, the dispatcher will emit a CLICK immediately
+		 * after, which starts the 150ms flash (flv_widget_emit_click).
+		 * If the release was outside (slide-off), no CLICK is emitted
+		 * and the button simply returns to its normal/hover state.
 		 */
+		flv_widget_flash_stop(base);
 		return 1;
 	}
 
@@ -184,12 +179,11 @@ flv_button *flv_button_new(const char *label,
 	b->base.vt.get_children = NULL;
 	b->base.vt.destroy      = button_destroy;
 
-	/* Widgets are enabled, not pressed or busy by default.
+	/* Widgets are enabled and not clicked by default
 	 * (calloc sets them to 0 -> FALSE)
 	 */
-	b->base.enabled = 1;
+	b->base.enabled  = 1;
 	b->base.tab_stop = 1;
-	b->is_busy     = 0;
 
 	b->label = strdup(label);
 
@@ -235,24 +229,6 @@ void flv_button_set_size(flv_button *b, int w, int h)
 	if (!b) return;
 	b->base.rect.w = w;
 	b->base.rect.h = h;
-}
-
-void flv_button_set_busy(flv_button *b, int busy)
-{
-	if (!b) return;
-	b->is_busy = busy ? 1 : 0;
-	/* Do not touch is_pressing: the mouse may still be held. */
-}
-
-int flv_button_is_busy(const flv_button *b)
-{
-	return b ? b->is_busy : 0;
-}
-
-void flv_button_set_busy_style(flv_button *b, flv_style s)
-{
-	if (!b) return;
-	b->style_busy = s;
 }
 
 void flv_button_set_label(flv_button *b, const char *label)
