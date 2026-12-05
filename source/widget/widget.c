@@ -60,6 +60,51 @@ void flv_widget_set_mouse_capture(flv_widget *w)
 	g_mouse_capture = w;
 }
 
+int flv_widget_handle_mouse(flv_widget *w, flv_mouse_event ev,
+							int x, int y)
+{
+	if (!w) return 0;
+
+	flv_widget *cap = flv_widget_mouse_capture();
+	if (cap && !cap->enabled)
+	{
+		flv_widget_set_mouse_capture(NULL);
+		cap = NULL;
+	}
+
+	if (cap && ev != FLV_MOUSE_EVENT_PRESS)
+	{
+		int r = cap->vt.handle_mouse ? cap->vt.handle_mouse(cap, ev, x, y) : 0;
+
+		if (ev == FLV_MOUSE_EVENT_CLICK && cap->on_click &&
+			flv_rect_contains(cap->rect, x, y))
+		{
+			flv_widget_emit_click(cap);
+			r = 1;
+		}
+
+		if (ev == FLV_MOUSE_EVENT_RELEASE || ev == FLV_MOUSE_EVENT_CLICK)
+			flv_widget_set_mouse_capture(NULL);
+		return r;
+	}
+
+	if (!w->enabled) return 0;
+
+	int r = w->vt.handle_mouse ? w->vt.handle_mouse(w, ev, x, y) : 0;
+
+	if (ev == FLV_MOUSE_EVENT_CLICK && w->on_click &&
+		flv_rect_contains(w->rect, x, y))
+	{
+		flv_widget_emit_click(w);
+		r = 1;
+	}
+
+	if (ev == FLV_MOUSE_EVENT_PRESS && r && !flv_widget_mouse_capture())
+		flv_widget_set_mouse_capture(w);
+
+	return r;
+}
+
 static int find_collect(flv_widget *w, flv_widget_type type,
 						flv_widget ***array, int *count, int *cap)
 {
