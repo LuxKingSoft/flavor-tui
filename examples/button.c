@@ -12,9 +12,11 @@
 #include <stdlib.h>
 
 typedef struct {
-	flv_button *btn;
-	flv_text   *status;
-	int         remaining_ticks;
+	flv_button       *btn;
+	flv_text         *status;
+	uint64_t          busy_until_ms;
+	int               had_focus;
+	flv_widget_state  saved_disabled;   /* theme.disabled original */
 } busy_demo;
 
 static busy_demo g_busy;
@@ -26,7 +28,7 @@ static void on_flash_click(flv_widget *self, void *user)
 	static int n = 0;
 	char buf[64];
 	snprintf(buf, sizeof(buf), "Flash demo clicked %d time%s",
-			 ++n, n == 1 ? "" : "s");
+			 ++n, (n == 1) ? "" : "s");
 	flv_text_set_text(status, buf);
 }
 
@@ -35,12 +37,18 @@ static void on_busy_click(flv_widget *self, void *user)
 	flv_button *btn = (flv_button *)self;
 	busy_demo  *d   = (busy_demo *)user;
 
-	if (flv_button_is_busy(btn)) return;
 
-	flv_button_set_busy(btn, 1);
+	d->had_focus = btn->base.focused;
+	d->saved_disabled = btn->base.theme.disabled;
+
+	/* Optional: customize the "disabled" look to be brighter than
+	 * the default DIM. */
+	btn->base.theme.disabled.bg = flv_style_make(0, 3, FLV_ATTR_BOLD);
+
+	flv_widget_set_enabled((flv_widget *)btn, 0);
 	flv_button_set_label(btn, "Working...");
 	flv_text_set_text(d->status, "Async operation started...");
-	d->remaining_ticks = 100;   /* ~1.6s at 16ms per tick */
+	d->busy_until_ms = flv_now_ms() + 5000;
 }
 
 static flv_text *make_header(const char *text)
@@ -186,7 +194,7 @@ int main(void)
 	/*  [5] Busy state                                              */
 	/* ============================================================ */
 	flv_form_add(form, (flv_widget *)make_header(
-		"[5] Busy state — click Submit, wait ~1.6s"));
+		"[5] Busy state — click Submit, wait 5s"));
 
 	g_busy.status = flv_text_new("Ready");
 	g_busy.status->base.theme.normal.bg =
@@ -195,12 +203,11 @@ int main(void)
 
 	g_busy.btn = flv_button_new("Submit", on_busy_click, &g_busy);
 	g_busy.btn->base.theme.normal.bg  = flv_style_make(15, 2, 0);
-	g_busy.btn->base.theme.focused.bg = flv_style_make(15, 2, FLV_ATTR_BOLD);
-	g_busy.btn->style_busy            = flv_style_make(0, 3, FLV_ATTR_BOLD);
+	g_busy.btn->base.theme.focus.bg = flv_style_make(15, 2, FLV_ATTR_BOLD);
 	flv_button_set_size(g_busy.btn, 15, 3);
 	flv_form_add(form, (flv_widget *)g_busy.btn);
 
-	g_busy.remaining_ticks = 0;
+	g_busy.busy_until_ms = 0;
 
 	/* ============================================================ */
 	/*  Setup                                                       */
@@ -238,16 +245,26 @@ int main(void)
 			needs_redraw = 1;
 
 		/* Simulate the async operation. */
-		if (g_busy.remaining_ticks > 0)
+		if (g_busy.busy_until_ms > 0 &&
+			flv_now_ms() >= g_busy.busy_until_ms)
 		{
-			g_busy.remaining_ticks--;
-			if (g_busy.remaining_ticks == 0)
+			g_busy.busy_until_ms = 0;
+
+			flv_widget_set_enabled((flv_widget *)g_busy.btn, 1);
+			g_busy.btn->base.theme.disabled = g_busy.saved_disabled;
+
+			/* Only restore focus if nothing else stole it during
+			 * the busy period. If the user pressed Tab to another
+			 * field while the button was disabled, we should not
+			 * yank focus back. */
+			if (g_busy.had_focus &&
+				flv_form_get_focused(form) < 0)
 			{
-				flv_button_set_busy(g_busy.btn, 0);
-				flv_button_set_label(g_busy.btn, "Submit");
-				flv_text_set_text(g_busy.status, "Async operation completed");
-				needs_redraw = 1;
+				flv_widget_set_focused((flv_widget *)g_busy.btn, 1);
 			}
+			flv_button_set_label(g_busy.btn, "Submit");
+			flv_text_set_text(g_busy.status, "Async operation completed");
+			needs_redraw = 1;
 		}
 
 		if (needs_redraw)
