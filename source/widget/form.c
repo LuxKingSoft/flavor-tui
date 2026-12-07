@@ -1,5 +1,7 @@
 #include "widget/form.h"
 #include "event/keys.h"
+#include "widget/textbox.h"
+#include "core/validity.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -546,6 +548,9 @@ flv_form *flv_form_new(void)
 	f->on_focus_change       = NULL;
 	f->on_focus_change_user  = NULL;
 
+	/* Validation */
+	f->novalidate            = 0;  /* validation is on by default */
+
 	/* Widgets are enabled by default; calloc leaves this at 0. */
 	f->base.enabled  = 1;
 	f->base.tab_stop = 1;   /* containers participate in parent Tab cycles */
@@ -725,66 +730,83 @@ void flv_form_clear(flv_form *f)
 {
 	if (!f) return;
 	for (int i = 0; i < f->nchildren; i++)
+	{
 		if (f->children[i]->focused)
 			flv_widget_set_focused(f->children[i], 0);
+	}
 	f->nchildren     = 0;
 	f->focused_index = -1;
 	f->scroll_top    = 0;
 	form_emit_focus_change(f);
 }
 
-flv_error flv_form_set_validity(flv_form *f,
-								flv_validity_scope scope,
-								flv_widget_type type,
-								flv_widget *widget,
-								flv_validity severity,
-								const char *message)
+void flv_form_set_novalidate(flv_form *f, int novalidate)
 {
-	if (!f) return FLV_INVALID_ARG;
-	flv_widget *self = (flv_widget *)f;
+	if (!f) return;
+	f->novalidate = novalidate ? 1 : 0;
+}
 
-	switch (scope)
+int flv_form_check_validity(flv_form *f)
+{
+	if (!f || f->novalidate) return 0;
+
+	flv_widget **textboxes;
+	int n = flv_widget_find_by_type((flv_widget *)f,
+									FLV_WIDGET_TYPE_TEXTBOX,
+									FLV_FIND_RECURSE, &textboxes);
+	if (n < 0) return 0;   /* OOM: treat as valid to avoid blocking submit */
+
+		int invalid = 0;
+	for (int i = 0; i < n; i++)
 	{
-		case FLV_VALIDITY_SELF:
-			flv_widget_set_validity(self, severity, message);
-			return FLV_OK;
+		flv_textbox *tb = (flv_textbox *)textboxes[i];
+		if (tb->formnovalidate) continue;
+		flv_validity_result v = flv_textbox_check_validity(tb);
+		if (!flv_validity_is_valid(&v)) invalid++;
+	}
+	free(textboxes);
+	return invalid;
+}
 
-		case FLV_VALIDITY_ONE:
-			if (!widget) return FLV_INVALID_ARG;
-			/*
-			 * Optional: verify `widget` is a descendant of f.
-			 * For v1 we accept any widget to keep the API cheap;
-			 * if you want strict ownership, walk f with
-			 * FLV_FIND_RECURSE | FLV_WIDGET_TYPE_ANY and check
-			 * membership before applying. Costs O(n) per call.
-			 */
-			flv_widget_set_validity(widget, severity, message);
-			return FLV_OK;
+int flv_form_report_validity(flv_form *f)
+{
+	if (!f || f->novalidate) return 0;
 
-		case FLV_VALIDITY_BY_TYPE:
-		{
-			if (type == FLV_WIDGET_TYPE_UNKNOWN) return FLV_INVALID_ARG;
-			flv_widget **matches;
-			int n = flv_widget_find_by_type(self, type,
-											FLV_FIND_RECURSE, &matches);
-			if (n < 0) return FLV_NO_MEMORY;
-			for (int i = 0; i < n; i++)
-				flv_widget_set_validity(matches[i], severity, message);
-			free(matches);
-			return FLV_OK;
-		}
+	flv_widget **textboxes;
+	int n = flv_widget_find_by_type((flv_widget *)f,
+									FLV_WIDGET_TYPE_TEXTBOX,
+									FLV_FIND_RECURSE, &textboxes);
+	if (n < 0) return 0;
 
-		case FLV_VALIDITY_ALL:
-		{
-			flv_widget **matches;
-			int n = flv_widget_find_by_type(self, FLV_WIDGET_TYPE_ANY,
-											FLV_FIND_RECURSE, &matches);
-			if (n < 0) return FLV_NO_MEMORY;
-			for (int i = 0; i < n; i++)
-				flv_widget_set_validity(matches[i], severity, message);
-			free(matches);
-			return FLV_OK;
+	int invalid = 0;
+	flv_widget *first_invalid = NULL;
+
+	for (int i = 0; i < n; i++)
+	{
+		flv_textbox *tb = (flv_textbox *)textboxes[i];
+		if (tb->formnovalidate) continue;
+		flv_validity_result v = flv_textbox_check_validity(tb);
+		if (!flv_validity_is_valid(&v)) {
+			invalid++;
+			if (!first_invalid) first_invalid = textboxes[i];
 		}
 	}
-	return FLV_INVALID_ARG;
+	free(textboxes);
+
+	/*
+	 * Focus the first invalid only when it is a direct child of the
+	 * form. Nested textboxes (inside a layout or sub-form) can only
+	 * be focused through their immediate container; walking the
+	 * whole tree for focus is left to the application for now.
+	 */
+	if (first_invalid) {
+		for (int i = 0; i < f->nchildren; i++) {
+			if (f->children[i] == first_invalid) {
+				flv_form_focus(f, i);
+				break;
+			}
+		}
+	}
+
+	return invalid;
 }

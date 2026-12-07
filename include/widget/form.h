@@ -78,6 +78,9 @@ struct flv_form {
 
 	/* --- Layout configuration ------------------------------------ */
 	int            stretch_width; /* default 1 */
+
+	/* --- Validation ---------------------------------------------- */
+	int novalidate;   /* 0 by default: the form validates */
 };
 
 /*
@@ -209,48 +212,38 @@ flv_error flv_form_remove_child(flv_form *f, flv_widget *child);
 void flv_form_clear(flv_form *f);
 
 /*
- * flv_validity_scope - What subset of the form gets the validity update.
+ * flv_form_set_novalidate - Disable validation for the whole form.
+ *
+ * Mirrors the HTML5 `novalidate` attribute on <form>: when set,
+ * flv_form_check_validity() and flv_form_report_validity() return
+ * 0 without running any child check. Individual fields can still be
+ * validated directly by calling flv_textbox_check_validity().
+ *
+ *   0 (default): the form validates.
+ *   1          : the form skips validation entirely.
  */
-typedef enum {
-	FLV_VALIDITY_SELF = 0,   /* the form widget itself               */
-	FLV_VALIDITY_ALL,        /* every descendant (recursive)         */
-	FLV_VALIDITY_BY_TYPE,    /* every descendant of a given type     */
-	FLV_VALIDITY_ONE         /* exactly one child (`widget` arg)     */
-} flv_validity_scope;
+void flv_form_set_novalidate(flv_form *f, int novalidate);
 
 /*
- * flv_form_set_validity - Apply a validity state to one or more widgets.
+ * flv_form_check_validity - Run flv_textbox_check_validity() on
+ * every child that supports it (currently: textbox), skipping
+ * children whose formnovalidate is set. If f->novalidate is set,
+ * return 0 without checking anything.
  *
- * Scope determines the target set:
- *   FLV_VALIDITY_SELF      : only the form's base widget.
- *                            Useful for "the form as a whole is
- *                            invalid" banners.
- *   FLV_VALIDITY_ALL       : every descendant (recursive), including
- *                            nested containers and their leaves.
- *   FLV_VALIDITY_BY_TYPE   : every descendant whose type matches
- *                            `type` (e.g. all textboxes). `type`
- *                            may be FLV_WIDGET_TYPE_ANY to mean "all
- *                            non-container widgets" (skip forms/
- *                            layouts/windows).
- *   FLV_VALIDITY_ONE       : exactly `widget`. It does not need to
- *                            be a direct child; any descendant is
- *                            accepted. Pass NULL for SELF or OTHER
- *                            scopes.
- *
- * `severity` and `message` are forwarded to flv_widget_set_validity()
- * on each match. Pass FLV_VALID_NONE + NULL to clear.
- *
- * Returns:
- *   FLV_OK          applied
- *   FLV_INVALID_ARG f is NULL, or scope is ONE and widget is NULL,
- *                   or scope is BY_TYPE and type is UNKNOWN
- *   FLV_NO_MEMORY   internal query failed (OOM)
- *
- * Note: `type` is ignored for scopes other than FLV_VALIDITY_BY_TYPE;
- * `widget` is ignored for scopes other than FLV_VALIDITY_ONE.
+ * Returns the number of invalid children (0 = all valid).
+ * Mirrors HTMLFormElement.checkValidity() (which returns a bool;
+ * the count is more useful in a TUI where the caller usually wants
+ * to know "how many fields are wrong" for a status line).
  */
-flv_error flv_form_set_validity(flv_form *f, flv_validity_scope scope,
-								flv_widget_type type, flv_widget *widget,
-								flv_validity severity, const char *message);
+int flv_form_check_validity(flv_form *f);
+
+/*
+ * flv_form_report_validity - Like check_validity, but also focuses
+ * the first invalid child so the user sees where the problem is.
+ * Mirrors HTMLFormElement.reportValidity().
+ *
+ * Returns the number of invalid children.
+ */
+int flv_form_report_validity(flv_form *f);
 
 #endif /* FLAVOR_FORM_H */
