@@ -181,11 +181,11 @@ int main(void)
 
 	flv_text *link = flv_text_new("→ Click me (or focus with Tab and press Enter)");
 	link->base.rect.h = 1;
-	link->base.theme.normal.bg  = flv_style_make(6,  FLV_COLOR_TRANSPARENT, 0);
-	link->base.theme.hover.bg   = flv_style_make(0,  6, FLV_ATTR_BOLD);          /* negro sobre cyan */
-	link->base.theme.focus.bg = flv_style_make(0, 11, FLV_ATTR_BOLD | FLV_ATTR_UNDERLINE); /* negro sobre amarillo */
+	link->base.theme.normal.bg = flv_style_make(6, FLV_COLOR_TRANSPARENT, 0);
+	link->base.theme.hover.bg  = flv_style_make(0, 6, FLV_ATTR_BOLD);   /* black on cyan */
+	link->base.theme.focus.bg  = flv_style_make(0, 11, FLV_ATTR_BOLD | FLV_ATTR_UNDERLINE); /* black on yellow */
 	link->base.on_click      = on_link_click;
-	link->base.on_click_user = NULL;   /* se asigna abajo, tras crear status */
+	link->base.on_click_user = NULL;   /* set below, after status exists */
 	flv_text_set_focusable(link, 1);
 	flv_form_add(form, (flv_widget *)link);
 
@@ -258,54 +258,53 @@ int main(void)
 	int running = 1;
 	while (running)
 	{
+		flv_event ev;
+		while (flv_wait_event_timeout(&ev, 16))
+		{
+			if (ev.type == FLV_EV_KEY)
+			{
+				int ch = ev.key;
+				if (ch == FLV_KEY_ESC) { running = 0; break; }
+
+				if (ch == FLV_KEY_F(1))
+				{
+					char buf[64];
+					snprintf(buf, sizeof(buf), "\nAppended #%d", ++g_append_count);
+					flv_text_append_text(dyn, buf);
+					continue;
+				}
+
+				if (ch == FLV_KEY_F(2))
+				{
+					static int toggle = 0;
+					toggle = !toggle;
+					color_demo->base.theme.normal.bg.fg = toggle ? 1 : 2;
+					continue;
+				}
+
+				flv_widget_handle_key((flv_widget *)win, ch);
+			}
+			else if (ev.type == FLV_EV_MOUSE)
+			{
+				flv_widget_handle_mouse((flv_widget *)win, ev.mouse_ev,
+										ev.mouse_x, ev.mouse_y);
+			}
+		}
+		if (!running) break;
+
+		/*
+		 * Advance time-based visual state (flash timers). Called once
+		 * per iteration. With the 16ms timeout in flv_wait_event_timeout
+		 * above, the loop iterates ~60 times per second, so a 150ms
+		 * flash lasts about 9 frames and then expires on schedule —
+		 * the same behavior as CSS :active in a browser.
+		 */
+		flv_widget_tick((flv_widget *)win);
+
 		flv_canvas_fill(canvas, flv_canvas_rect(canvas), ' ',
 						flv_style_default());
 		flv_widget_draw((flv_widget *)win, canvas);
 		flv_render(canvas);
-
-		flv_event ev;
-		flv_wait_event(&ev);
-
-		if (ev.type == FLV_EV_KEY)
-		{
-			int ch = ev.key;
-			if (ch == FLV_KEY_ESC) { running = 0; continue; }
-
-			if (ch == FLV_KEY_F(1))
-			{
-				char buf[64];
-				snprintf(buf, sizeof(buf), "\nAppended #%d", ++g_append_count);
-				flv_text_append_text(dyn, buf);
-				continue;
-			}
-
-			if (ch == FLV_KEY_F(2))
-			{
-				static int toggle = 0;
-				toggle = !toggle;
-				/* Toggle the fg color directly on the theme. This is the
-				 * replacement for the removed flv_widget_set_validity():
-				 * the app owns the state, the widget just paints it. */
-				color_demo->base.theme.normal.bg.fg = toggle ? 1 : 2;   /* red : green */
-				continue;
-			}
-
-			flv_widget_handle_key((flv_widget *)win, ch);
-		}
-		else if (ev.type == FLV_EV_MOUSE)
-		{
-			flv_widget_handle_mouse((flv_widget *)win, ev.mouse_ev,
-									ev.mouse_x, ev.mouse_y);
-		}
-
-		/*
-		 * Clear expired flashes so themed flashes fade properly.
-		 * Without this call, any widget that started a flash via
-		 * flv_widget_emit_click() stays in theme.active forever,
-		 * which overrides theme.focus and makes the focused state
-		 * invisible for that widget.
-		 */
-		flv_widget_tick((flv_widget *)win);
 	}
 
 	/* ============================================================ */
