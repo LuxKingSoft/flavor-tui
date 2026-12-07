@@ -3,7 +3,7 @@
 #include "core/utf8.h"
 #include <stdlib.h>
 #include <string.h>
-
+#include <errno.h>            /* ERANGE */
 /*
  * textbox.c - Implementation of the generic multi-line text input.
  *
@@ -761,6 +761,7 @@ static void textbox_destroy(flv_widget *base)
 	flv_textbox *tb = (flv_textbox *)base;
 	if (tb->vscroll) flv_widget_destroy((flv_widget *)tb->vscroll);
 	if (tb->hscroll) flv_widget_destroy((flv_widget *)tb->hscroll);
+	if (tb->has_owned_pattern) regfree(&tb->owned_pattern);
 	free(tb->buffer);
 	free(tb);
 }
@@ -1000,4 +1001,235 @@ void flv_textbox_set_on_before_insert(flv_textbox *tb,
 	if (!tb) return;
 	tb->on_before_insert      = cb;
 	tb->on_before_insert_user = user;
+}
+
+/* ---------- Validation helpers ---------- */
+
+static int textbox_is_valid_email(const char *s)
+{
+	if (!s || !*s) return 0;
+
+	const char *at = strchr(s, '@');
+	if (!at || at == s) return 0;          /* no '@' o local vacío */
+	if (strchr(at + 1, '@')) return 0;     /* más de un '@'        */
+	if (at[1] == '\0') return 0;           /* dominio vacío        */
+	if (!strchr(at + 1, '.')) return 0;    /* sin punto en dominio */
+
+	for (const char *p = s; *p; p++)
+	if (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r') return 0;
+
+	return 1;
+}
+
+static int textbox_is_valid_url(const char *s)
+{
+	if (!s || !*s) return 0;
+
+	/* Basic: scheme://host */
+	const char *sep = strstr(s, "://");
+	if (!sep || sep == s) return 0;
+	if (sep[3] == '\0') return 0;
+
+	for (const char *p = s; *p; p++)
+		if (*p == ' ' || *p == '\t') return 0;
+
+	return 1;
+}
+
+static int textbox_parse_number(const char *s, double *out)
+{
+	if (!s || !*s) return 0;
+
+	char *end;
+	errno = 0;
+	double v = strtod(s, &end);
+	if (end == s || *end != '\0') return 0;
+	if (errno == ERANGE) return 0;
+
+	*out = v;
+	return 1;
+}
+
+/* ---------- Validation rules ---------- */
+
+void flv_textbox_set_required(flv_textbox *tb, int required)
+{
+	if (!tb) return;
+	tb->required = required ? 1 : 0;
+}
+
+void flv_textbox_set_minlength(flv_textbox *tb, int minlength)
+{
+	if (!tb) return;
+	tb->minlength = minlength > 0 ? minlength : 0;
+}
+
+void flv_textbox_set_maxlength(flv_textbox *tb, int maxlength)
+{
+	if (!tb) return;
+	tb->maxlength = maxlength > 0 ? maxlength : 0;
+}
+
+void flv_textbox_set_input_type(flv_textbox *tb, flv_textbox_input_type type)
+{
+	if (!tb) return;
+	tb->input_type = type;
+}
+
+void flv_textbox_set_numeric_range(flv_textbox *tb, int min, int max, int step)
+{
+	if (!tb) return;
+	tb->has_numeric_range = 1;
+	tb->num_min  = min;
+	tb->num_max  = max;
+	tb->num_step = step;
+}
+
+void flv_textbox_set_pattern(flv_textbox *tb, const regex_t *re)
+{
+	if (!tb) return;
+	/* Borrowed: caller compiles and keeps alive. Do NOT regfree. */
+	tb->pattern = re;
+}
+
+flv_error flv_textbox_set_pattern_str(flv_textbox *tb, const char *pattern_str)
+{
+	if (!tb) return FLV_INVALID_ARG;
+
+	if (tb->has_owned_pattern)
+	{
+		regfree(&tb->owned_pattern);
+		tb->has_owned_pattern = 0;
+	}
+
+	if (!pattern_str) return FLV_OK;   /* cleared */
+
+	int rc = regcomp(&tb->owned_pattern, pattern_str,
+					 REG_EXTENDED | REG_NOSUB);
+	if (rc != 0) return FLV_INVALID_ARG;
+
+	tb->has_owned_pattern = 1;
+	return FLV_OK;
+}
+
+void flv_textbox_set_validator(flv_textbox *tb,
+							   flv_textbox_validator_fn fn, void *user)
+{
+	if (!tb) return;
+	tb->validator = fn;
+	tb->validator_user = user;
+}
+
+void flv_textbox_set_formnovalidate(flv_textbox *tb, int skip)
+{
+	if (!tb) return;
+	tb->formnovalidate = skip ? 1 : 0;
+}
+
+/* ---------- Validity check ---------- */
+
+flv_validity_result flv_textbox_check_validity(flv_textbox *tb)
+{
+	flv_validity_result r;
+	flv_validity_clear(&r);
+	if (!tb) return r;
+
+	const char *text = tb->buffer ? tb->buffer : "";
+	int is_empty = (tb->len == 0);
+
+	/* Empty + required: stop here */
+	if (tb->required && is_empty)
+	{
+		r.value_missing = 1;
+		r.valid = 0;
+		return r;
+	}
+
+	/* Empty + optional: HTML5 skips the other checks. Custom validator
+	 * still runs so the app can reject empty. */
+	if (is_empty)
+	{
+		if (tb->validator)
+		{
+			const char *msg = NULL;
+			if (tb->validator(tb, text, &msg, tb->validator_user) != FLV_OK)
+			{
+				r.custom_error = 1;
+				r.valid = 0;
+			}
+		}
+		return r;
+	}
+
+	/* Length: codepoints, matching HTML5 spec */
+	int cps = flv_utf8_strlen(text);
+	if (tb->minlength > 0 && cps < tb->minlength) r.too_short = 1;
+	if (tb->maxlength > 0 && cps > tb->maxlength) r.too_long = 1;
+
+	/* Type-specific */
+	switch (tb->input_type)
+	{
+		case FLV_TEXTBOX_TYPE_EMAIL:
+			if (!textbox_is_valid_email(text)) r.type_mismatch = 1;
+			break;
+		case FLV_TEXTBOX_TYPE_URL:
+			if (!textbox_is_valid_url(text)) r.type_mismatch = 1;
+			break;
+		case FLV_TEXTBOX_TYPE_NUMBER:
+		{
+			double v;
+			if (!textbox_parse_number(text, &v))
+			{
+				r.bad_input = 1;
+			}
+			else if (tb->has_numeric_range)
+			{
+				if (v < tb->num_min) r.range_underflow = 1;
+				if (v > tb->num_max) r.range_overflow = 1;
+				if (tb->num_step > 0)
+				{
+					double diff = v - tb->num_min;
+					long long steps = (long long)(diff / tb->num_step + 0.5);
+					double check = tb->num_min + steps * tb->num_step;
+					double delta = v - check;
+					if (delta < 0) delta = -delta;
+					if (delta > 1e-6) r.step_mismatch = 1;
+				}
+			}
+			break;
+		}
+		case FLV_TEXTBOX_TYPE_TEXT:
+		case FLV_TEXTBOX_TYPE_PASSWORD:
+		default:
+			break;
+	}
+
+	/* Pattern: borrowed wins over owned */
+	const regex_t *re = tb->pattern;
+	if (!re && tb->has_owned_pattern) re = &tb->owned_pattern;
+	if (re && regexec(re, text, 0, NULL, 0) != 0)
+	{
+		r.pattern_mismatch = 1;
+	}
+
+	/* Custom validator: only if built-in checks passed (like HTML5
+	 * setCustomValidity semantics) */
+	if (!r.value_missing && !r.type_mismatch && !r.pattern_mismatch &&
+		!r.too_long && !r.too_short && !r.range_underflow &&
+		!r.range_overflow && !r.step_mismatch && !r.bad_input &&
+		tb->validator)
+	{
+		const char *msg = NULL;
+		if (tb->validator(tb, text, &msg, tb->validator_user) != FLV_OK)
+		{
+			r.custom_error = 1;
+		}
+	}
+
+	/* Recompute `valid` from all flags (flv_validity_clear set it to 1) */
+	r.valid = !(r.value_missing || r.type_mismatch || r.pattern_mismatch ||
+		r.too_long || r.too_short || r.range_underflow || r.range_overflow ||
+		r.step_mismatch || r.bad_input || r.custom_error);
+
+	return r;
 }

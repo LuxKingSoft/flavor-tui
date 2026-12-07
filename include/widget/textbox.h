@@ -1,8 +1,10 @@
 #ifndef FLAVOR_TEXTBOX_H
 #define FLAVOR_TEXTBOX_H
 
+#include <regex.h>
 #include "widget.h"
 #include "scrollbar.h"
+#include "core/validity.h"
 
 /*
  * widget/textbox.h - Generic, highly configurable text input.
@@ -128,12 +130,40 @@ typedef struct flv_textbox flv_textbox;
  * This allows the user to implement IMEs, auto-correction, or
  * language-specific rules (e.g., replacing 'ß' with "SS").
  */
-typedef int (*flv_textbox_insert_fn)(flv_textbox *self, unsigned int codepoint, void *user);
+typedef int (*flv_textbox_insert_fn)(flv_textbox *self, unsigned int codepoint,
+									 void *user);
+
+/*
+ * flv_textbox_input_type - Semantic type of the input value.
+ *
+ * Mirrors the HTML5 `type` attribute subset that makes sense in a
+ * text input. The textbox does not change its rendering based on
+ * the type; it only uses it during validation.
+ */
+typedef enum {
+	FLV_TEXTBOX_TYPE_TEXT = 0,
+	FLV_TEXTBOX_TYPE_EMAIL,
+	FLV_TEXTBOX_TYPE_URL,
+	FLV_TEXTBOX_TYPE_NUMBER,
+	FLV_TEXTBOX_TYPE_PASSWORD   /* It only affects validation, it doesn't mask */
+} flv_textbox_input_type;
+
+/*
+ * flv_textbox_validator_fn - Custom validation callback.
+ *
+ * Invoked after the built-in rules have passed. Return FLV_OK to
+ * accept, or FLV_INVALID_ARG to reject. If rejected, *out_msg (if
+ * non-NULL) must be set to a static or user-owned string that the
+ * caller can display.
+ */
+typedef flv_error (*flv_textbox_validator_fn)(flv_textbox *tb,
+											  const char *text,
+											  const char **out_msg,
+											  void *user);
 
 /*
  * flv_textbox - The textbox widget structure.
  */
-
 struct flv_textbox {
 	flv_widget base;
 
@@ -158,6 +188,36 @@ struct flv_textbox {
 	/* --- Scrollbars ----------------------------------------------------   */
 	flv_scrollbar *hscroll;     /* Owned horizontal scrollbar (or NULL)      */
 	flv_scrollbar *vscroll;     /* Owned vertical scrollbar (or NULL)        */
+
+	/* --- Validation rules (HTML5-style) ------------------------- */
+	int                    required;
+	int                    minlength;       /* 0 = no minimum */
+	int                    maxlength;       /* 0 = no maximum */
+	flv_textbox_input_type input_type;
+	int                    has_numeric_range;
+	int                    num_min;
+	int                    num_max;
+	int                    num_step;        /* 0 = any value */
+		/*
+	 * Pattern: at most one of these is active.
+	 *
+	 *   - `pattern`       : borrowed. The caller compiled it with
+	 *                       regcomp() and must keep it alive for the
+	 *                       lifetime of the textbox. The textbox
+	 *                       does NOT regfree it.
+	 *
+	 *   - `owned_pattern` : owned. Compiled internally by
+	 *                       flv_textbox_set_pattern_str(). Freed by
+	 *                       flv_textbox_destroy().
+	 *
+	 * If `pattern` is non-NULL it wins over `owned_pattern`.
+	 */
+	const regex_t         *pattern;
+	regex_t                owned_pattern;
+	int                    has_owned_pattern;
+	flv_textbox_validator_fn validator;
+	void                    *validator_user;
+	int                    formnovalidate;
 };
 
 /*
@@ -243,5 +303,46 @@ void flv_textbox_delete_back(flv_textbox *tb, int count);
  * ensure the cursor remains visible.
  */
 void flv_textbox_ensure_visible(flv_textbox *tb);
+
+/* --- Rules (mirror HTML5 attributes) ------------------------- */
+
+void flv_textbox_set_required(flv_textbox *tb, int required);
+void flv_textbox_set_minlength(flv_textbox *tb, int minlength);
+void flv_textbox_set_maxlength(flv_textbox *tb, int maxlength);
+void flv_textbox_set_input_type(flv_textbox *tb, flv_textbox_input_type type);
+void flv_textbox_set_numeric_range(flv_textbox *tb, int min, int max, int step);
+
+/*
+ * Pattern: compiled POSIX regex. Pass NULL to clear.
+ *
+ * The caller can compile with regcomp() and keep the regex_t alive
+ * for the lifetime of the textbox, or use the str variant which
+ * compiles internally with REG_EXTENDED | REG_NOSUB and stores the
+ * compiled form in the textbox.
+ */
+void flv_textbox_set_pattern(flv_textbox *tb, const regex_t *re);
+flv_error flv_textbox_set_pattern_str(flv_textbox *tb, const char *pattern);
+
+void flv_textbox_set_validator(flv_textbox *tb,
+							   flv_textbox_validator_fn fn, void *user);
+
+/*
+ * formnovalidate: this field skips validation even if the form
+ * validates. Mirrors the HTML5 formnovalidate attribute on a submit
+ * button, but applied per-field (more common in practice).
+ */
+void flv_textbox_set_formnovalidate(flv_textbox *tb, int skip);
+
+/* --- Validity check ------------------------------------------ */
+
+/*
+ * flv_textbox_check_validity - Run all configured rules.
+ *
+ * Returns a flv_validity_result with the flags that failed and
+ * `valid = 1` if everything passed. Does NOT paint anything.
+ * The caller decides how to show the error (border color, message
+ * widget below the field, etc.), matching the HTML/CSS model.
+ */
+flv_validity_result flv_textbox_check_validity(flv_textbox *tb);
 
 #endif /* FLAVOR_TEXTBOX_H */
