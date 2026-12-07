@@ -81,8 +81,7 @@ static void text_draw(flv_widget *base, flv_canvas *c)
 	flv_rect  r = base->rect;
 	if (r.w <= 0 || r.h <= 0 || !t->text || !*t->text) return;
 
-	flv_widget_state state = *(flv_widget_get_state((const flv_widget *)t ));
-	flv_style s = state.bg;
+	flv_style s = flv_widget_get_state(&t->base)->bg;
 
 	const char *p = t->text;
 	int line_y = 0;
