@@ -209,12 +209,12 @@ int main(void)
 
 	flv_text *val_err = flv_text_new("✗ ERROR — fg forced to red");
 	val_err->base.rect.h = 1;
-	flv_widget_set_validity((flv_widget *)val_err, FLV_VALID_ERROR, "err");
+	//flv_widget_set_validity((flv_widget *)val_err, FLV_VALID_ERROR, "err");
 	flv_form_add(form, (flv_widget *)val_err);
 
 	flv_text *val_warn = flv_text_new("⚠ WARNING — fg forced to yellow");
 	val_warn->base.rect.h = 1;
-	flv_widget_set_validity((flv_widget *)val_warn, FLV_VALID_WARNING, "warn");
+	//flv_widget_set_validity((flv_widget *)val_warn, FLV_VALID_WARNING, "warn");
 	flv_form_add(form, (flv_widget *)val_warn);
 
 	/* ============================================================ */
@@ -271,10 +271,10 @@ int main(void)
 			{
 				static int toggle = 0;
 				toggle = !toggle;
-				flv_widget_set_validity(
-					(flv_widget *)val_err,
-										toggle ? FLV_VALID_NONE : FLV_VALID_ERROR,
-							toggle ? NULL : "err");
+				//flv_widget_set_validity(
+				//	(flv_widget *)val_err,
+				//						toggle ? FLV_VALID_NONE : FLV_VALID_ERROR,
+				//			toggle ? NULL : "err");
 				continue;
 			}
 

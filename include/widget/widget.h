@@ -148,22 +148,6 @@ typedef struct {
 } flv_widget_theme;
 
 /*
- * flv_validity - Optional validation state for any widget.
- *
- * Rendering is opt-in: the default widget draw functions ignore it.
- * Widgets that want to reflect it can call flv_widget_get_border_color()
- * (below) instead of state->border_color when drawing their frame,
- * which overlays a color hint on top of the focused/hover/normal style
- * without sacrificing the rest of the state (bg, attrs).
- */
-typedef enum {
-	FLV_VALID_NONE    = 0,   /* no validation performed           */
-	FLV_VALID_OK      = 1,   /* passed                            */
-	FLV_VALID_WARNING = 2,   /* non-blocking issue                */
-	FLV_VALID_ERROR   = 3    /* blocking issue                    */
-} flv_validity;
-
-/*
  * flv_widget_type - Identity tag for widget filtering.
  *
  * Every concrete widget sets its own type in its constructor.
@@ -265,10 +249,6 @@ struct flv_widget {
 	void *on_content_change_user;
 	void *on_click_user;
 
-	/* --- Validation state --------------------------------------- */
-	flv_validity validity;      /* FLV_VALID_NONE by default */
-	char        *validity_msg;  /* owned, or NULL            */
-
 	/* --- Layout hints (used by parent containers) ------------- */
 	flv_margin        margin;   /* outer margin (all four sides) default {0, 0, 0, 0} */
 	flv_align         align;    /* alignment default FLV_ALIGN_LEFT */
@@ -366,8 +346,8 @@ static inline const flv_widget_state *flv_widget_get_state(const flv_widget *w)
 {
 	if (!w->enabled) return &w->theme.disabled;
 	if (w->is_flashing) return &w->theme.active;
-	if (w->focused)  return &w->theme.focus;
-	if (w->hovered)  return &w->theme.hover;
+	if (w->focused) return &w->theme.focus;
+	if (w->hovered) return &w->theme.hover;
 	return &w->theme.normal;
 }
 
@@ -624,60 +604,7 @@ static inline void flv_widget_destroy(flv_widget *w)
 	if (!w) return;
 	if (flv_widget_mouse_capture() == w)
 		flv_widget_set_mouse_capture(NULL);
-	free(w->validity_msg);
-	w->validity_msg = NULL;  // safe even if NULL
 	if (w->vt.destroy) w->vt.destroy(w);
-}
-
-/*
- * flv_widget_set_validity - Store a validation state and message.
- *
- * `msg` is copied into the widget. Passing NULL or "" clears the message.
- * Does not trigger a redraw by itself; the application should schedule
- * one if it cares.
- */
-static inline void flv_widget_set_validity(flv_widget *w,
-										   flv_validity v, const char *msg)
-{
-	if (!w) return;
-	w->validity = v;
-	free(w->validity_msg);
-	w->validity_msg = NULL;
-	if (msg && *msg)
-		w->validity_msg = strdup(msg);
-}
-
-static inline flv_validity flv_widget_get_validity(const flv_widget *w)
-{
-	return w ? w->validity : FLV_VALID_NONE;
-}
-
-static inline const char *flv_widget_get_validity_message(const flv_widget *w)
-{
-	return w ? w->validity_msg : NULL;
-}
-
-/*
- * flv_widget_get_border_color - Compute the border color for drawing.
- *
- * Overlays the validity hint on top of the current widget state:
- *   FLV_VALID_WARNING -> yellow (palette 3)
- *   FLV_VALID_ERROR   -> red    (palette 1)
- *
- * Widgets that want to reflect validation call this instead of
- * state->border_color. Widgets that don't care keep using
- * state->border_color and the validity state is silently ignored.
- */
-static inline flv_style flv_widget_get_border_color(flv_widget *w)
-{
-	const flv_widget_state *s = flv_widget_get_state(w);
-	flv_style c = s->border_color;
-	switch (w->validity) {
-		case FLV_VALID_WARNING: c.fg = 3; break;
-		case FLV_VALID_ERROR:   c.fg = 1; break;
-		default: break;
-	}
-	return c;
 }
 
 static inline flv_widget_type flv_widget_get_type(const flv_widget *w)
@@ -699,8 +626,7 @@ static inline int flv_widget_get_children(const flv_widget *w,
  */
 typedef enum {
 	FLV_FIND_DIRECT  = 0,   /* direct children only          */
-	FLV_FIND_RECURSE = 1    /* all descendants (like HTML's
-	getElementsByTagName)         */
+	FLV_FIND_RECURSE = 1    /* all descendants (like HTML's getElementsByTagName) */
 } flv_find_mode;
 
 /*
@@ -725,8 +651,7 @@ typedef enum {
  *                                     FLV_WIDGET_TYPE_TEXTBOX,
  *                                     FLV_FIND_RECURSE,
  *                                     &textboxes);
- *     for (int i = 0; i < n; i++)
- *         flv_widget_set_validity(textboxes[i], FLV_VALID_ERROR, "x");
+ *     .....
  *     free(textboxes);
  */
 int flv_widget_find_by_type(flv_widget *root, flv_widget_type type,

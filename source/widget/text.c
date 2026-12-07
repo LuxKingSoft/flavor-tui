@@ -5,27 +5,6 @@
 #include <string.h>
 
 /*
- * text_resolve_style - Resolve the effective style for one line.
- *
- * Picks the active theme state (normal/hover/focused/disabled) and
- * applies the validity hint. The background is left as-is: if the
- * theme says TRANSPARENT, the canvas will preserve the parent's bg;
- * otherwise the widget paints the inline box of that line.
- */
-static flv_style text_resolve_style(const flv_text *t)
-{
-	const flv_widget_state *s = flv_widget_get_state(&t->base);
-	flv_style st = s->bg;
-	switch (t->base.validity)
-	{
-		case FLV_VALID_ERROR:   st.fg = 1; break;
-		case FLV_VALID_WARNING: st.fg = 3; break;
-		default: break;
-	}
-	return st;
-}
-
-/*
  * text_line_layout - Compute the geometry of one visual line.
  *
  * Given a line [p, p+line_bytes), the available width `avail` and
@@ -102,7 +81,8 @@ static void text_draw(flv_widget *base, flv_canvas *c)
 	flv_rect  r = base->rect;
 	if (r.w <= 0 || r.h <= 0 || !t->text || !*t->text) return;
 
-	flv_style s = text_resolve_style(t);
+	flv_widget_state state = *(flv_widget_get_state((const flv_widget *)t ));
+	flv_style s = state.bg;
 
 	const char *p = t->text;
 	int line_y = 0;
