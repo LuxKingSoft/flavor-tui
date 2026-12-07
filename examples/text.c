@@ -50,7 +50,7 @@ int main(void)
 	flv_window *win = flv_window_new();
 	win->base.rect = flv_rect_make(2, 1, w - 4, h - 2);
 	flv_window_set_border(win, flv_border_double(), flv_style_default(),
-						  "flv_text demo — [Tab] focus · [F1] append · [F2] validity · [ESC] exit");
+						  "flv_text demo — [Tab] focus · [F1] append · [F2] color · [ESC] exit");
 	flv_window_set_hide_top_line(win, 1);
 	flv_window_set_screen_rect(win, flv_rect_make(0, 0, w, h));
 
@@ -198,29 +198,40 @@ int main(void)
 	/* Enlazar ahora que status existe. */
 	link->base.on_click_user = status;
 
-	/* ============================================================ */
-	/*  Validation (overlay de fg, sin tocar theme)              */
-	/* ============================================================ */
-	flv_text *s7 = flv_text_new("[7] Validity hints overlay fg");
+	/*  Theme color override (F2 toggles)                        */
+	flv_text *s7 = flv_text_new("[7] Theme override — F2 toggles red/green");
 	s7->base.rect.h = 1;
 	s7->base.theme.normal.bg =
 	flv_style_make(11, FLV_COLOR_TRANSPARENT, FLV_ATTR_BOLD);
 	flv_form_add(form, (flv_widget *)s7);
 
-	flv_text *val_err = flv_text_new("✗ ERROR — fg forced to red");
-	val_err->base.rect.h = 1;
-	//flv_widget_set_validity((flv_widget *)val_err, FLV_VALID_ERROR, "err");
-	flv_form_add(form, (flv_widget *)val_err);
+	/* Static red: like setting `color: red` in CSS on this element. */
+	flv_text *red_line = flv_text_new("✗ static red — theme.normal.bg.fg = 1");
+	red_line->base.rect.h = 1;
+	red_line->base.theme.normal.bg =
+	flv_style_make(1, FLV_COLOR_TRANSPARENT, 0);   /* fg = red */
+	flv_form_add(form, (flv_widget *)red_line);
 
-	flv_text *val_warn = flv_text_new("⚠ WARNING — fg forced to yellow");
-	val_warn->base.rect.h = 1;
-	//flv_widget_set_validity((flv_widget *)val_warn, FLV_VALID_WARNING, "warn");
-	flv_form_add(form, (flv_widget *)val_warn);
+	/* Static yellow: same pattern, different color. */
+	flv_text *yellow_line = flv_text_new("⚠ static yellow — theme.normal.bg.fg = 3");
+	yellow_line->base.rect.h = 1;
+	yellow_line->base.theme.normal.bg =
+	flv_style_make(3, FLV_COLOR_TRANSPARENT, 0);   /* fg = yellow */
+	flv_form_add(form, (flv_widget *)yellow_line);
+
+	/* Toggle target: F2 flips between red and green by writing to
+	 * theme.normal.bg.fg. This is the runtime equivalent of what a
+	 * `classList.toggle('error')` would do in the browser. */
+	flv_text *color_demo = flv_text_new("→ Press F2 to toggle my color");
+	color_demo->base.rect.h = 1;
+	color_demo->base.theme.normal.bg =
+	flv_style_make(2, FLV_COLOR_TRANSPARENT, 0);   /* starts green */
+	flv_form_add(form, (flv_widget *)color_demo);
 
 	/* ============================================================ */
 	/*  Dynamic (set_text / append_text en runtime)              */
 	/* ============================================================ */
-	flv_text *s8 = flv_text_new("[8] Dynamic — F1 appends, F2 toggles validity");
+	flv_text *s8 = flv_text_new("[8] Dynamic — F1 appends, F2 toggles color");
 	s8->base.rect.h = 1;
 	s8->base.theme.normal.bg =
 	flv_style_make(11, FLV_COLOR_TRANSPARENT, FLV_ATTR_BOLD);
@@ -271,10 +282,10 @@ int main(void)
 			{
 				static int toggle = 0;
 				toggle = !toggle;
-				//flv_widget_set_validity(
-				//	(flv_widget *)val_err,
-				//						toggle ? FLV_VALID_NONE : FLV_VALID_ERROR,
-				//			toggle ? NULL : "err");
+				/* Toggle the fg color directly on the theme. This is the
+				 * replacement for the removed flv_widget_set_validity():
+				 * the app owns the state, the widget just paints it. */
+				color_demo->base.theme.normal.bg.fg = toggle ? 1 : 2;   /* red : green */
 				continue;
 			}
 
@@ -296,8 +307,9 @@ int main(void)
 	flv_widget_destroy((flv_widget *)btn);
 	flv_widget_destroy((flv_widget *)dyn);
 	flv_widget_destroy((flv_widget *)s8);
-	flv_widget_destroy((flv_widget *)val_warn);
-	flv_widget_destroy((flv_widget *)val_err);
+	flv_widget_destroy((flv_widget *)color_demo);
+	flv_widget_destroy((flv_widget *)yellow_line);
+	flv_widget_destroy((flv_widget *)red_line);
 	flv_widget_destroy((flv_widget *)s7);
 	flv_widget_destroy((flv_widget *)link);
 	flv_widget_destroy((flv_widget *)status);
