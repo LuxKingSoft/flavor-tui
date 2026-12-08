@@ -1,10 +1,10 @@
 #ifndef FLAVOR_TEXTBOX_H
 #define FLAVOR_TEXTBOX_H
 
-#include <regex.h>
 #include "widget.h"
 #include "scrollbar.h"
 #include "core/validity.h"
+#include "core/regex.h"
 
 /*
  * widget/textbox.h - Generic, highly configurable text input.
@@ -198,26 +198,27 @@ struct flv_textbox {
 	int                    num_min;
 	int                    num_max;
 	int                    num_step;        /* 0 = any value */
-		/*
+	/*
 	 * Pattern: at most one of these is active.
 	 *
 	 *   - `pattern`       : borrowed. The caller compiled it with
-	 *                       regcomp() and must keep it alive for the
-	 *                       lifetime of the textbox. The textbox
-	 *                       does NOT regfree it.
+	 *                       flv_regex_compile() and must keep it alive
+	 *                       for the lifetime of the textbox. The
+	 *                       textbox does NOT free it.
 	 *
 	 *   - `owned_pattern` : owned. Compiled internally by
 	 *                       flv_textbox_set_pattern_str(). Freed by
 	 *                       flv_textbox_destroy().
 	 *
-	 * If `pattern` is non-NULL it wins over `owned_pattern`.
+	 * If `pattern` is non-NULL it wins over `owned_pattern`. Both
+	 * are opaque flv_regex handles: the textbox never sees the
+	 * PCRE2 API, which keeps the pattern backend swappable.
 	 */
-	const regex_t         *pattern;
-	regex_t                owned_pattern;
-	int                    has_owned_pattern;
-	flv_textbox_validator_fn validator;
-	void                    *validator_user;
-	int                    formnovalidate;
+	const flv_regex          *pattern;
+	flv_regex                *owned_pattern;
+	flv_textbox_validator_fn  validator;
+	void                     *validator_user;
+	int                       formnovalidate;
 };
 
 /*
@@ -313,14 +314,18 @@ void flv_textbox_set_input_type(flv_textbox *tb, flv_textbox_input_type type);
 void flv_textbox_set_numeric_range(flv_textbox *tb, int min, int max, int step);
 
 /*
- * Pattern: compiled POSIX regex. Pass NULL to clear.
+ * Pattern: compiled flv_regex. Pass NULL to clear.
  *
- * The caller can compile with regcomp() and keep the regex_t alive
- * for the lifetime of the textbox, or use the str variant which
- * compiles internally with REG_EXTENDED | REG_NOSUB and stores the
- * compiled form in the textbox.
+ * The caller compiles with flv_regex_compile() and must keep the
+ * handle alive for the lifetime of the textbox. The textbox does
+ * NOT free borrowed handles; only the ones it created internally
+ * via flv_textbox_set_pattern_str().
+ *
+ * The textbox never includes <pcre2.h>; flv_regex hides the backend
+ * so the pattern implementation can be swapped without touching
+ * widget code.
  */
-void flv_textbox_set_pattern(flv_textbox *tb, const regex_t *re);
+void flv_textbox_set_pattern(flv_textbox *tb, const flv_regex *re);
 flv_error flv_textbox_set_pattern_str(flv_textbox *tb, const char *pattern);
 
 void flv_textbox_set_validator(flv_textbox *tb,

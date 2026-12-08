@@ -1,6 +1,7 @@
 #include "widget/textbox.h"
 #include "event/keys.h"
 #include "core/utf8.h"
+#include "core/regex.h"
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>            /* ERANGE */
@@ -761,7 +762,7 @@ static void textbox_destroy(flv_widget *base)
 	flv_textbox *tb = (flv_textbox *)base;
 	if (tb->vscroll) flv_widget_destroy((flv_widget *)tb->vscroll);
 	if (tb->hscroll) flv_widget_destroy((flv_widget *)tb->hscroll);
-	if (tb->has_owned_pattern) regfree(&tb->owned_pattern);
+	if (tb->owned_pattern) flv_regex_free(tb->owned_pattern);
 	free(tb->buffer);
 	free(tb);
 }
@@ -1050,6 +1051,48 @@ static int textbox_parse_number(const char *s, double *out)
 	return 1;
 }
 
+/*
+ * textbox_is_valid_password_secure - Basic password strength check.
+ *
+ * Requires at least 8 codepoints and the presence of at least one
+ * uppercase letter, one lowercase letter, one digit and one
+ * non-alphanumeric character. Uses ASCII classification for the
+ * letter/digit checks, which is intentional: password policies are
+ * about the *characters* the user has to type, not about Unicode
+ * properties. A non-ASCII character (e.g. 'ñ', 'я', '€') counts
+ * toward the "special" bucket, which is the behavior users expect
+ * from password meters in practice.
+ *
+ * This is a *default* policy, not a replacement for a real strength
+ * estimator (zxcvbn, etc.). Applications that need stricter rules,
+ * a banned-word list, or a zxcvbn-style entropy score should plug
+ * a validator callback via flv_textbox_set_validator() and ignore
+ * the FLV_TEXTBOX_TYPE_PASSWORD built-in check.
+ *
+ * Returns 1 if the password meets the baseline, 0 otherwise.
+ */
+static int textbox_is_valid_password_secure(const char *s)
+{
+	if (!s || !*s) return 0;
+
+	int cps = flv_utf8_strlen(s);
+	if (cps < 8) return 0;
+
+	int has_upper = 0, has_lower = 0, has_digit = 0, has_special = 0;
+	const char *p = s;
+	while (*p)
+	{
+		unsigned cp = flv_utf8_decode_next(&p);
+
+		if      (cp >= 'A' && cp <= 'Z') has_upper   = 1;
+		else if (cp >= 'a' && cp <= 'z') has_lower   = 1;
+		else if (cp >= '0' && cp <= '9') has_digit   = 1;
+		else                             has_special = 1;
+	}
+
+	return has_upper && has_lower && has_digit && has_special;
+}
+
 /* ---------- Validation rules ---------- */
 
 void flv_textbox_set_required(flv_textbox *tb, int required)
@@ -1085,7 +1128,7 @@ void flv_textbox_set_numeric_range(flv_textbox *tb, int min, int max, int step)
 	tb->num_step = step;
 }
 
-void flv_textbox_set_pattern(flv_textbox *tb, const regex_t *re)
+void flv_textbox_set_pattern(flv_textbox *tb, const flv_regex *re)
 {
 	if (!tb) return;
 	/* Borrowed: caller compiles and keeps alive. Do NOT regfree. */
@@ -1096,19 +1139,21 @@ flv_error flv_textbox_set_pattern_str(flv_textbox *tb, const char *pattern_str)
 {
 	if (!tb) return FLV_INVALID_ARG;
 
-	if (tb->has_owned_pattern)
+	/* Release any previously owned pattern before replacing it.
+	 * A borrowed tb->pattern is NOT touched: the caller owns it. */
+	if (tb->owned_pattern)
 	{
-		regfree(&tb->owned_pattern);
-		tb->has_owned_pattern = 0;
+		flv_regex_free(tb->owned_pattern);
+		tb->owned_pattern = NULL;
 	}
 
 	if (!pattern_str) return FLV_OK;   /* cleared */
 
-	int rc = regcomp(&tb->owned_pattern, pattern_str,
-					 REG_EXTENDED | REG_NOSUB);
-	if (rc != 0) return FLV_INVALID_ARG;
+		char errbuf[128];
+	tb->owned_pattern = flv_regex_compile(pattern_str, 0,
+										  errbuf, sizeof(errbuf));
+	if (!tb->owned_pattern) return FLV_INVALID_ARG;
 
-	tb->has_owned_pattern = 1;
 	return FLV_OK;
 }
 
@@ -1198,16 +1243,19 @@ flv_validity_result flv_textbox_check_validity(flv_textbox *tb)
 			}
 			break;
 		}
-		case FLV_TEXTBOX_TYPE_TEXT:
+		case FLV_TEXTBOX_TYPE_TEXT:  /* Do nothing */
+			break;
 		case FLV_TEXTBOX_TYPE_PASSWORD:
+			if (!textbox_is_valid_password_secure(text)) r.type_mismatch = 1;
+			break;
 		default:
 			break;
 	}
 
 	/* Pattern: borrowed wins over owned */
-	const regex_t *re = tb->pattern;
-	if (!re && tb->has_owned_pattern) re = &tb->owned_pattern;
-	if (re && regexec(re, text, 0, NULL, 0) != 0)
+	const flv_regex *re = tb->pattern;
+	if (!re) re = tb->owned_pattern;
+	if (re && flv_regex_match(re, text) != 0)
 	{
 		r.pattern_mismatch = 1;
 	}
