@@ -761,6 +761,10 @@ static int textbox_handle_mouse(flv_widget *base, flv_mouse_event ev, int x, int
 
 /*
  * textbox_destroy - Free the textbox and its owned resources.
+ *
+ * Releases the internal scrollbars, the owned regex (if any), the
+ * text buffer, and the widget itself. A borrowed pattern set via
+ * flv_textbox_set_pattern() is NOT freed: the caller still owns it.
  */
 static void textbox_destroy(flv_widget *base)
 {
@@ -1048,10 +1052,10 @@ static int textbox_is_valid_email(const char *s)
 	if (!s || !*s) return 0;
 
 	const char *at = strchr(s, '@');
-	if (!at || at == s) return 0;          /* no '@' o local vacío */
-	if (strchr(at + 1, '@')) return 0;     /* más de un '@'        */
-	if (at[1] == '\0') return 0;           /* dominio vacío        */
-	if (!strchr(at + 1, '.')) return 0;    /* sin punto en dominio */
+	if (!at || at == s) return 0;          /* no '@' or empty local part */
+	if (strchr(at + 1, '@')) return 0;     /* more than one '@'          */
+	if (at[1] == '\0') return 0;           /* empty domain               */
+	if (!strchr(at + 1, '.')) return 0;    /* no dot in domain           */
 
 	for (const char *p = s; *p; p++)
 	if (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r') return 0;
@@ -1293,6 +1297,33 @@ void flv_textbox_set_formnovalidate(flv_textbox *tb, int skip)
 
 /* ---------- Validity check ---------- */
 
+/*
+ * flv_textbox_check_validity - Run all configured rules.
+ *
+ * Returns a flv_validity_result with every failed flag set and
+ * `valid` recomputed from them. Does NOT paint anything: the
+ * caller decides how to present the error (red border, message
+ * widget, status line), matching the HTML/CSS split between
+ * ValidityState (state) and :invalid (style).
+ *
+ * Check order (mirrors HTML5):
+ *   1. Empty + required   -> value_missing, stop.
+ *   2. Empty + optional   -> skip format/length, still run the
+ *                            validator (so the app can reject empty
+ *                            values itself).
+ *   3. Length             -> too_short / too_long, in codepoints.
+ *   4. input_type         -> type_mismatch / bad_input / range_* /
+ *                            step_mismatch, depending on type.
+ *   5. pattern            -> pattern_mismatch (only if a pattern
+ *                            is set; no-op in FLV_USE_PCRE2=OFF
+ *                            builds, where the pattern never
+ *                            compiled and owned_pattern stays NULL).
+ *   6. validator          -> custom_error, only if steps 1-5 pass.
+ *
+ * The recomputation of `valid` from the individual flags means a
+ * caller that constructs a flv_validity_result by hand cannot
+ * desynchronize it from the failure bits.
+ */
 flv_validity_result flv_textbox_check_validity(flv_textbox *tb)
 {
 	flv_validity_result r;

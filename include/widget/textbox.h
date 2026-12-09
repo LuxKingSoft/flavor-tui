@@ -429,21 +429,33 @@ void flv_textbox_set_input_type(flv_textbox *tb, flv_textbox_input_type type);
  * handle alive for the lifetime of the textbox. The textbox does
  * NOT free borrowed handles; only the ones it created internally
  * via flv_textbox_set_pattern_str().
- *
- * The textbox never includes <pcre2.h>; flv_regex hides the backend
- * so the pattern implementation can be swapped without touching
- * widget code.
  */
 void flv_textbox_set_pattern(flv_textbox *tb, const flv_regex *re);
 flv_error flv_textbox_set_pattern_str(flv_textbox *tb, const char *pattern);
 
+/*
+ * flv_textbox_set_validator - Install a custom validation callback.
+ *
+ * The callback is invoked after every built-in check has passed.
+ * Return FLV_OK to accept the value, or any other error code to
+ * reject it (the textbox sets custom_error). Passing NULL removes
+ * the callback.
+ *
+ * A common pattern is to use the validator as a fallback when the
+ * build has no regex backend (FLV_NOT_SUPPORTED from
+ * flv_textbox_set_pattern_str), keeping the same user-visible
+ * validation logic without PCRE2.
+ */
 void flv_textbox_set_validator(flv_textbox *tb,
 							   flv_textbox_validator_fn fn, void *user);
 
 /*
- * formnovalidate: this field skips validation even if the form
- * validates. Mirrors the HTML5 formnovalidate attribute on a submit
- * button, but applied per-field (more common in practice).
+ * flv_textbox_set_formnovalidate - Skip the field in form checks.
+ *
+ * Mirrors HTML5's formnovalidate attribute on a submit button,
+ * applied per-field. When 1, flv_form_check_validity() and
+ * flv_form_report_validity() skip this textbox. Direct calls to
+ * flv_textbox_check_validity() still run every rule.
  */
 void flv_textbox_set_formnovalidate(flv_textbox *tb, int skip);
 
