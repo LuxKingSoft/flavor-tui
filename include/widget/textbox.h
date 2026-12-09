@@ -137,15 +137,17 @@ typedef int (*flv_textbox_insert_fn)(flv_textbox *self, unsigned int codepoint,
  * flv_textbox_input_type - Semantic type of the input value.
  *
  * Mirrors the HTML5 `type` attribute subset that makes sense in a
- * text input. The textbox does not change its rendering based on
- * the type; it only uses it during validation.
+ * text input. The type is primarily a validation hint: it tells
+ * flv_textbox_check_validity() which set of rules to run. The one
+ * exception is PASSWORD, which additionally sets the default mask
+ * character to '*' (see the per-value comment below).
  */
 typedef enum {
 	FLV_TEXTBOX_TYPE_TEXT = 0,
 	FLV_TEXTBOX_TYPE_EMAIL,
 	FLV_TEXTBOX_TYPE_URL,
 	FLV_TEXTBOX_TYPE_NUMBER,
-	FLV_TEXTBOX_TYPE_PASSWORD   /* It only affects validation, it doesn't mask */
+	FLV_TEXTBOX_TYPE_PASSWORD   /* Two effects: validate and mask text */
 } flv_textbox_input_type;
 
 /*
@@ -346,11 +348,79 @@ void flv_textbox_ensure_visible(flv_textbox *tb);
 
 /* --- Rules (mirror HTML5 attributes) ------------------------- */
 
+/*
+ * flv_textbox_set_required - Mark the field as required.
+ *
+ * Mirrors the HTML5 `required` attribute: if the buffer is empty
+ * when flv_textbox_check_validity() runs, it sets value_missing.
+ * Passing 0 clears the requirement.
+ */
 void flv_textbox_set_required(flv_textbox *tb, int required);
+
+/*
+ * flv_textbox_set_minlength - Set the minimum length in codepoints.
+ *
+ * Mirrors the HTML5 `minlength` attribute. The check counts
+ * codepoints (flv_utf8_strlen), not bytes, so a UTF-8 string of
+ * 'ñññ' is 3, not 6. Zero disables the check.
+ */
 void flv_textbox_set_minlength(flv_textbox *tb, int minlength);
+
+/*
+ * flv_textbox_set_maxlength - Set the maximum length in codepoints.
+ *
+ * Mirrors the HTML5 `maxlength` attribute. Same codepoint semantics
+ * as minlength. Zero disables the check. Note: this is a
+ * validation-only limit; the textbox still accepts input past the
+ * limit, and check_validity reports too_long afterwards. To hard-cap
+ * input at the keystroke level, use an on_before_insert interceptor
+ * that rejects characters once flv_utf8_strlen(buffer) >= maxlength.
+ */
 void flv_textbox_set_maxlength(flv_textbox *tb, int maxlength);
-void flv_textbox_set_input_type(flv_textbox *tb, flv_textbox_input_type type);
+
+/*
+ * flv_textbox_set_numeric_range - Set min/max/step for numeric input.
+ *
+ * Only meaningful when input_type is FLV_TEXTBOX_TYPE_NUMBER. The
+ * buffer is parsed with strtod; if parsing fails, check_validity
+ * reports bad_input. Otherwise it checks range and (if step > 0)
+ * step alignment, mirroring HTML5's min/max/step attributes for
+ * <input type="number">.
+ *
+ * Passing step = 0 disables the step check.
+ */
 void flv_textbox_set_numeric_range(flv_textbox *tb, int min, int max, int step);
+
+/*
+ * flv_textbox_set_input_type - Set the semantic input type.
+ *
+ * The type affects validation (see flv_textbox_check_validity) and,
+ * for FLV_TEXTBOX_TYPE_PASSWORD, the default mask character.
+ *
+ * PASSWORD side effect: switching to PASSWORD sets mask_char to '*'
+ * (matching <input type="password">). Switching to any other type
+ * clears mask_char to 0. To use a custom mask or to toggle
+ * show-password, call flv_textbox_set_mask_char() AFTER this
+ * function; that's the documented "set the type, then override the
+ * default" pattern.
+ *
+ * The type is also a validation hint: flv_textbox_check_validity()
+ * runs the type-specific check (email format, URL format, number
+ * parse + range, password strength) regardless of mask_char. To
+ * decouple the two, use one of these combinations:
+ *
+ *   - Mask but do not validate:
+ *         set_input_type(tb, FLV_TEXTBOX_TYPE_TEXT);
+ *         set_mask_char(tb, '*');
+ *
+ *   - Validate but do not mask:
+ *         set_input_type(tb, FLV_TEXTBOX_TYPE_PASSWORD);
+ *         set_mask_char(tb, 0);
+ *
+ * The default `*` is the HTML5 <input type="password"> behavior:
+ * mask and validate at the same time.
+ */
+void flv_textbox_set_input_type(flv_textbox *tb, flv_textbox_input_type type);
 
 /*
  * Pattern: compiled flv_regex. Pass NULL to clear.

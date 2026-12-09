@@ -1130,32 +1130,85 @@ static int textbox_is_valid_password_secure(const char *s)
 	return has_upper && has_lower && has_digit && has_special;
 }
 
+/*
+ * flv_textbox_set_input_type - Set the semantic input type.
+ *
+ * The type affects validation (see flv_textbox_check_validity) and,
+ * for FLV_TEXTBOX_TYPE_PASSWORD, the default mask character.
+ *
+ * Switching to PASSWORD sets mask_char to '*' (matching <input
+ * type="password">). Switching to any other type clears mask_char
+ * to 0. To use a custom mask or to implement a show-password
+ * toggle, call flv_textbox_set_mask_char() AFTER this function.
+ *
+ * See textbox.h for the full contract.
+ */
+void flv_textbox_set_input_type(flv_textbox *tb, flv_textbox_input_type type)
+{
+	if (!tb) return;
+	tb->input_type = type;
+
+	/* Password fields mask the display by default. Any other type
+	 * shows the real characters. The user can override the mask
+	 * (or disable it) afterwards via flv_textbox_set_mask_char. */
+	tb->mask_char = (type == FLV_TEXTBOX_TYPE_PASSWORD) ? '*' : 0;
+}
+
 /* ---------- Validation rules ---------- */
 
+/*
+ * flv_textbox_set_required - Mark the field as required.
+ *
+ * Mirrors the HTML5 `required` attribute: if the buffer is empty
+ * when flv_textbox_check_validity() runs, it sets value_missing.
+ * Passing 0 clears the requirement.
+ */
 void flv_textbox_set_required(flv_textbox *tb, int required)
 {
 	if (!tb) return;
 	tb->required = required ? 1 : 0;
 }
 
+/*
+ * flv_textbox_set_minlength - Set the minimum length in codepoints.
+ *
+ * Mirrors the HTML5 `minlength` attribute. The check counts
+ * codepoints (flv_utf8_strlen), not bytes, so a UTF-8 string of
+ * 'ñññ' is 3, not 6. Zero disables the check.
+ */
 void flv_textbox_set_minlength(flv_textbox *tb, int minlength)
 {
 	if (!tb) return;
 	tb->minlength = minlength > 0 ? minlength : 0;
 }
 
+/*
+ * flv_textbox_set_maxlength - Set the maximum length in codepoints.
+ *
+ * Mirrors the HTML5 `maxlength` attribute. Same codepoint semantics
+ * as minlength. Zero disables the check. Note: this is a
+ * validation-only limit; the textbox still accepts input past the
+ * limit, and check_validity reports too_long afterwards. To hard-cap
+ * input at the keystroke level, use an on_before_insert interceptor
+ * that rejects characters once flv_utf8_strlen(buffer) >= maxlength.
+ */
 void flv_textbox_set_maxlength(flv_textbox *tb, int maxlength)
 {
 	if (!tb) return;
 	tb->maxlength = maxlength > 0 ? maxlength : 0;
 }
 
-void flv_textbox_set_input_type(flv_textbox *tb, flv_textbox_input_type type)
-{
-	if (!tb) return;
-	tb->input_type = type;
-}
-
+/*
+ * flv_textbox_set_numeric_range - Set min/max/step for numeric input.
+ *
+ * Only meaningful when input_type is FLV_TEXTBOX_TYPE_NUMBER. The
+ * buffer is parsed with strtod; if parsing fails, check_validity
+ * reports bad_input. Otherwise it checks range and (if step > 0)
+ * step alignment, mirroring HTML5's min/max/step attributes for
+ * <input type="number">.
+ *
+ * Passing step = 0 disables the step check.
+ */
 void flv_textbox_set_numeric_range(flv_textbox *tb, int min, int max, int step)
 {
 	if (!tb) return;
