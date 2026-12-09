@@ -25,6 +25,7 @@ const char *flv_strerror(flv_error code)
 		case FLV_END:           return "end of stream";
 		case FLV_INVALID_ARG:   return "invalid argument";
 		case FLV_NO_MEMORY:     return "out of memory";
+		case FLV_NOT_SUPPORTED: return "operation not supported by this build";
 		default:                return "unknown error";
 	}
 }

@@ -29,6 +29,7 @@ typedef enum {
 	FLV_END,              /* end of stream; not a failure              */
 	FLV_INVALID_ARG,      /* NULL pointer, empty string, bad range     */
 	FLV_NO_MEMORY,        /* malloc/realloc returned NULL              */
+	FLV_NOT_SUPPORTED,    /* operation unavailable in this build       */
 	FLV_UNKNOWN           /* catch-all for unmapped errors             */
 } flv_error;
 
