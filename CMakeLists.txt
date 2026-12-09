@@ -4,12 +4,16 @@ project(flavor VERSION 0.1.0 LANGUAGES C)
 # Build options
 option(BUILD_SHARED_LIBS "Build shared libraries instead of static" OFF)
 option(BUILD_EXAMPLES "Build example applications" ON)
+# Build option for the optional PCRE2 dependency.
+option(FLV_USE_PCRE2 "Use PCRE2 for full-featured regex in textbox validation" ON)
 
 set(CMAKE_C_STANDARD 17)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 
-find_package(PkgConfig REQUIRED)
-pkg_check_modules(PCRE2 REQUIRED libpcre2-8)
+if(FLV_USE_PCRE2)
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(PCRE2 REQUIRED libpcre2-8)
+endif()
 
 # Directories
 set(FLV_INCLUDE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -44,19 +48,25 @@ target_include_directories(flavor PUBLIC
 )
 
 # --- EXTERNAL DEPENDENCIES: PCRE2 ---
-# PCRE2 is only used inside source/core/regex.c. The public headers
-# expose an opaque flv_regex type, so consumers of libflavor never
-# include <pcre2.h>. That makes PRIVATE the correct linkage: the
-# dependency is an implementation detail of this library.
+# When FLV_USE_PCRE2 is ON, regex.c uses PCRE2 for full-featured
+# pattern matching (Unicode, lookarounds, backreferences). When OFF,
+# regex.c compiles to a stub: flv_regex_supported() returns 0,
+# flv_regex_compile() returns NULL, and flv_textbox_set_pattern_str()
+# returns FLV_NOT_SUPPORTED. Everything else in the toolkit works
+# identically, because no widget other than textbox's pattern
+# validation depends on regex.
 #
 # For a static build, CMake automatically propagates PRIVATE link
 # dependencies of static libraries to consumers. For a shared build
 # the dependency is baked into the .so. Either way, downstream
 # find_package(flavor) works without the consumer having to know
 # about PCRE2.
-target_include_directories(flavor PRIVATE ${PCRE2_INCLUDE_DIRS})
-target_link_libraries(flavor PRIVATE ${PCRE2_LIBRARIES})
-target_compile_options(flavor PRIVATE ${PCRE2_CFLAGS_OTHER})
+if(FLV_USE_PCRE2)
+    target_include_directories(flavor PRIVATE ${PCRE2_INCLUDE_DIRS})
+    target_link_libraries(flavor PRIVATE ${PCRE2_LIBRARIES})
+    target_compile_options(flavor PRIVATE ${PCRE2_CFLAGS_OTHER})
+    target_compile_definitions(flavor PRIVATE FLV_HAVE_PCRE2=1)
+endif()
 
 if(WIN32)
     target_compile_definitions(flavor PRIVATE _CRT_SECURE_NO_WARNINGS)

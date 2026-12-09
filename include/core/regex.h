@@ -47,6 +47,26 @@ typedef struct flv_regex flv_regex;
 #define FLV_REGEX_ANCHORED   0x0008u   /* match must start at position 0     */
 
 /*
+ * flv_regex_supported - Whether the regex backend is compiled in.
+ *
+ * Returns 1 if flv_regex_compile() can succeed (PCRE2 was found at
+ * build time), 0 otherwise. When 0, flv_regex_compile() always
+ * returns NULL, flv_regex_match() always returns -1, and
+ * flv_regex_free() is a no-op.
+ *
+ * Applications that use patterns should check this once at startup
+ * and either:
+ *   - fall back to a validator callback, or
+ *   - surface a clear error to the user ("this build has no regex
+ *     support").
+ *
+ * The rest of the toolkit works identically with or without a
+ * regex backend; only pattern validation on textboxes depends on
+ * it.
+ */
+int flv_regex_supported(void);
+
+/*
  * flv_regex_compile - Compile a UTF-8 pattern.
  *
  * `pattern`  : NUL-terminated UTF-8 string.
