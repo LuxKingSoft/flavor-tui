@@ -180,8 +180,9 @@ struct flv_textbox {
 	/* --- Configuration -------------------------------------------------   */
 	int        flags;           /* Bitwise OR of flv_textbox_flags           */
 	unsigned   caret_char;      /* Character used for the cursor (e.g., '|') */
+	unsigned   mask_char;       /* 0 = show real chars; else show this       */
 
-	/* --- Granular Events ----------------------------------------------   */
+	/* --- Granular Events ----------------------------------------------    */
 	flv_textbox_insert_fn on_before_insert;
 	void                 *on_before_insert_user;
 
@@ -189,7 +190,7 @@ struct flv_textbox {
 	flv_scrollbar *hscroll;     /* Owned horizontal scrollbar (or NULL)      */
 	flv_scrollbar *vscroll;     /* Owned vertical scrollbar (or NULL)        */
 
-	/* --- Validation rules (HTML5-style) ------------------------- */
+	/* --- Validation rules (HTML5-style) ---------------------------------- */
 	int                    required;
 	int                    minlength;       /* 0 = no minimum */
 	int                    maxlength;       /* 0 = no maximum */
@@ -271,6 +272,44 @@ void flv_textbox_set_flags(flv_textbox *tb, int flags);
  * the character currently under the cursor, rather than replacing it.
  */
 void flv_textbox_set_caret(flv_textbox *tb, unsigned caret);
+
+/*
+ * flv_textbox_set_mask_char - Set the mask character for password display.
+ *
+ * When `mask_char` is non-zero, every character in the buffer is
+ * rendered as `mask_char` instead of the actual codepoint. This is
+ * the equivalent of HTML5's <input type="password">. The buffer
+ * still contains the real characters; only the visual is masked.
+ * Caret positioning, scrolling, selection, copy/paste, validation
+ * and everything else operates on the real buffer, unchanged.
+ *
+ * Semantics:
+ *   cp == 0     -> disable masking, show the real characters.
+ *   cp != 0     -> show cp instead of the real characters.
+ *
+ * Default after flv_textbox_set_input_type(tb, PASSWORD): '*'.
+ * Default for every other type: 0 (no masking).
+ *
+ * The mask must be a single-cell-width codepoint for the layout
+ * math to hold (the textbox assumes one cell per codepoint, same as
+ * everywhere else in the toolkit). ASCII '*' and '•' (U+2022, East
+ * Asian Width: Ambiguous) are common choices. Asterisks are safer
+ * because some terminals render U+2022 as two cells.
+ *
+ * Typical usage:
+ *   flv_textbox_set_input_type(tb, FLV_TEXTBOX_TYPE_PASSWORD); // '*'
+ *   flv_textbox_set_mask_char(tb, 0);                          // show
+ *   flv_textbox_set_mask_char(tb, '*');                        // hide
+ *   flv_textbox_set_mask_char(tb, 0x2022);                     // bullet
+ */
+void flv_textbox_set_mask_char(flv_textbox *tb, unsigned cp);
+
+/*
+ * flv_textbox_get_mask_char - Return the current mask codepoint.
+ *
+ * Returns 0 if masking is disabled. Safe with NULL.
+ */
+unsigned flv_textbox_get_mask_char(const flv_textbox *tb);
 
 /*
  * flv_textbox_set_on_before_insert - Register a callback to intercept

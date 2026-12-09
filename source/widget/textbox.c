@@ -440,6 +440,13 @@ static void textbox_draw(flv_widget *base, flv_canvas *c)
 		{
 			unsigned int cp = flv_utf8_decode_next(&p);
 
+			/* Masked display: replace the real codepoint with the
+			 * mask character when masking is enabled. This is the
+			 * visual side of <input type="password">. The buffer
+			 * still holds the real characters, so validation,
+			 * copy, and all other logic see the real text. */
+			if (tb->mask_char) cp = tb->mask_char;
+
 			int char_x = j - tb->scroll_x;
 
 			/* Shift characters right if they are on or after the caret to make room */
@@ -447,9 +454,7 @@ static void textbox_draw(flv_widget *base, flv_canvas *c)
 			{
 				char_x++;
 			}
-
 			if (char_x < 0 || char_x >= text_w) continue;
-
 			flv_canvas_put(c, r.x + pad_x + char_x, draw_y, cp, text_style);
 		}
 
@@ -1002,6 +1007,38 @@ void flv_textbox_set_on_before_insert(flv_textbox *tb,
 	if (!tb) return;
 	tb->on_before_insert      = cb;
 	tb->on_before_insert_user = user;
+}
+
+/*
+ * flv_textbox_set_mask_char - Set the mask character for password
+ * display.
+ *
+ * When cp is non-zero, every visible character is drawn as cp
+ * instead of the real one. When cp is 0, masking is disabled and
+ * the real text is shown (show-password). The buffer is never
+ * modified; masking is purely a draw-time replacement.
+ *
+ * cp should be a single-cell-width codepoint (see textbox.h for
+ * the width caveat around U+2022).
+ *
+ * Note: masking is orthogonal to validation. Setting mask_char
+ * alone does not enable the password-strength check; that check is
+ * driven by input_type == FLV_TEXTBOX_TYPE_PASSWORD. To keep the
+ * mask but disable the check, use TYPE_TEXT + mask_char. To keep
+ * the check but disable the mask, use TYPE_PASSWORD + mask_char 0.
+ */
+void flv_textbox_set_mask_char(flv_textbox *tb, unsigned cp)
+{
+	if (!tb) return;
+	tb->mask_char = cp;
+}
+
+/*
+ * flv_textbox_get_mask_char - Return the current mask codepoint, or 0.
+ */
+unsigned flv_textbox_get_mask_char(const flv_textbox *tb)
+{
+	return tb ? tb->mask_char : 0;
 }
 
 /* ---------- Validation helpers ---------- */
