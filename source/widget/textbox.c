@@ -1225,6 +1225,28 @@ void flv_textbox_set_pattern(flv_textbox *tb, const flv_regex *re)
 	tb->pattern = re;
 }
 
+
+/*
+ * flv_textbox_set_pattern_str - Compile and store a pattern (owned).
+ *
+ * Compiles `pattern_str` with flv_regex_compile(), replaces any
+ * previously owned pattern, and stores the new one. A borrowed
+ * pattern set via flv_textbox_set_pattern() is untouched (the
+ * caller owns it; the textbox does not free it).
+ *
+ * Passing NULL clears the owned pattern.
+ *
+ * Returns:
+ *   FLV_OK               pattern compiled and stored (or cleared)
+ *   FLV_INVALID_ARG      tb is NULL, or the pattern is invalid
+ *                        (details go to a diagnostic buffer inside
+ *                        the regex backend; the textbox API does
+ *                        not surface them)
+ *   FLV_NOT_SUPPORTED    this build has no regex backend
+ *                        (flv_regex_supported() == 0). Callers
+ *                        should fall back to a validator callback
+ *                        or surface a clear error to the user.
+ */
 flv_error flv_textbox_set_pattern_str(flv_textbox *tb, const char *pattern_str)
 {
 	if (!tb) return FLV_INVALID_ARG;
@@ -1239,7 +1261,15 @@ flv_error flv_textbox_set_pattern_str(flv_textbox *tb, const char *pattern_str)
 
 	if (!pattern_str) return FLV_OK;   /* cleared */
 
-		char errbuf[128];
+	/*
+	 * Detect the no-backend build early: flv_regex_compile() would
+	 * just return NULL and the caller would get FLV_INVALID_ARG
+	 * thinking their pattern was invalid. Returning FLV_NOT_SUPPORTED
+	 * makes the failure mode unambiguous.
+	 */
+	if (!flv_regex_supported()) return FLV_NOT_SUPPORTED;
+
+	char errbuf[128];
 	tb->owned_pattern = flv_regex_compile(pattern_str, 0,
 										  errbuf, sizeof(errbuf));
 	if (!tb->owned_pattern) return FLV_INVALID_ARG;
