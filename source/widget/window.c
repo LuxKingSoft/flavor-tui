@@ -451,6 +451,27 @@ static void window_focus_clear(flv_widget *base)
 	}
 }
 
+static int window_focus_child(flv_widget *self, flv_widget *child)
+{
+	flv_window *w = (flv_window *)self;
+	for (int i = 0; i < w->nchildren; i++)
+	{
+		if (w->children[i] == child)
+		{
+			if (w->focused_index >= 0 &&
+				w->focused_index < w->nchildren &&
+				w->focused_index != i)
+			{
+				flv_widget_set_focused(w->children[w->focused_index], 0);
+			}
+			w->focused_index = i;
+			flv_widget_set_focused(child, 1);
+			return 1;
+		}
+	}
+	return 0;
+}
+
 /*
  * window_handle_key - Process keyboard input.
  *
@@ -531,6 +552,7 @@ flv_window *flv_window_new(void)
 	w->base.vt.focus_first  = window_focus_first;
 	w->base.vt.focus_last   = window_focus_last;
 	w->base.vt.focus_clear  = window_focus_clear;
+	w->base.vt.focus_child  = window_focus_child;
 	w->base.vt.destroy      = window_destroy;
 
 	/* Widgets are enabled by default; calloc leaves this at 0. */
