@@ -525,6 +525,19 @@ static int form_get_children(const flv_widget *self, flv_widget ***out)
 	return f->nchildren;
 }
 
+static int form_focus_child(flv_widget *self, flv_widget *child)
+{
+	flv_form *f = (flv_form *)self;
+	for (int i = 0; i < f->nchildren; i++)
+	{
+		if (f->children[i] == child)
+		{
+			return flv_form_focus(f, i) == FLV_OK;
+		}
+	}
+	return 0;
+}
+
 /*
  * flv_form_new - Allocate and initialize an empty form.
  */
@@ -541,6 +554,7 @@ flv_form *flv_form_new(void)
 	f->base.vt.focus_first  = form_focus_first;
 	f->base.vt.focus_last   = form_focus_last;
 	f->base.vt.focus_clear  = form_focus_clear;
+	f->base.vt.focus_child  = form_focus_child;
 	f->base.vt.destroy      = form_destroy;
 
 	/* Focus */
@@ -794,19 +808,12 @@ int flv_form_report_validity(flv_form *f)
 	free(textboxes);
 
 	/*
-	 * Focus the first invalid only when it is a direct child of the
-	 * form. Nested textboxes (inside a layout or sub-form) can only
-	 * be focused through their immediate container; walking the
-	 * whole tree for focus is left to the application for now.
+	 * Focus the first invalid field. flv_widget_focus_path walks
+	 * arbitrarily deep paths, so nested textboxes (inside a layout
+	 * or a sub-form) are reached correctly, not just direct children.
 	 */
-	if (first_invalid) {
-		for (int i = 0; i < f->nchildren; i++) {
-			if (f->children[i] == first_invalid) {
-				flv_form_focus(f, i);
-				break;
-			}
-		}
-	}
+	if (first_invalid)
+		flv_widget_focus_path((flv_widget *)f, first_invalid);
 
 	return invalid;
 }
