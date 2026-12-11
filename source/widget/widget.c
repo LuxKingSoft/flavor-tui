@@ -155,3 +155,84 @@ int flv_widget_find_by_type(flv_widget *root, flv_widget_type type,
 	}
 	return count;
 }
+
+/*
+ * collect_path - Fill `path` with the chain of widgets from `node`
+ *                down to `target`, inclusive.
+ *
+ * Returns 1 if target was found, 0 otherwise. On success *out_len
+ * is the number of widgets in the path (root at index 0, target at
+ * index *out_len - 1).
+ */
+static int collect_path(flv_widget *node, flv_widget *target,
+						flv_widget **path, int *out_len, int max)
+{
+	if (*out_len >= max) return 0;
+
+	path[*out_len] = node;
+	(*out_len)++;
+
+	if (node == target) return 1;
+
+	flv_widget **children;
+	int n = flv_widget_get_children(node, &children);
+	for (int i = 0; i < n; i++)
+	{
+		if (collect_path(children[i], target, path, out_len, max))
+			return 1;
+	}
+
+	(*out_len)--;
+	return 0;
+}
+
+int flv_widget_focus_path(flv_widget *root, flv_widget *target)
+{
+	if (!root || !target) return 0;
+	if (root == target) return 1;
+
+	/*
+	 * Depth cap. The toolkit's typical nesting is form > layout >
+	 * widget (depth 3-4). 64 is absurdly generous and keeps the
+	 * stack frame small (64 pointers = 512 bytes on 64-bit).
+	 * If a user ever builds deeper trees, they can call
+	 * flv_widget_set_focused() manually on the chain instead.
+	 */
+	flv_widget *path[64];
+	int len = 0;
+	if (!collect_path(root, target, path, &len, 64))
+		return 0;
+
+	/*
+	 * Walk from the top of the path downward. Skip path[0] (root)
+	 * because the caller presumably already focused root; we only
+	 * need to route focus from root to target.
+	 *
+	 * At each step, ask the parent to focus the specific child in
+	 * the path, not its focus_first() child.
+	 */
+	for (int i = 1; i < len; i++)
+	{
+		flv_widget *parent = path[i - 1];
+		flv_widget *child  = path[i];
+
+		if (parent->vt.focus_child)
+		{
+			if (!parent->vt.focus_child(parent, child))
+				return 0;
+		}
+		else
+		{
+			/*
+			 * Container without focus_child: fall back to direct
+			 * set_focused. The child gets focus but the parent's
+			 * focused_index may be stale. Acceptable because:
+			 *   - the focus is visually correct;
+			 *   - the next Tab press recomputes the index from the
+			 *     children's focused flags.
+			 */
+			flv_widget_set_focused(child, 1);
+		}
+	}
+	return 1;
+}

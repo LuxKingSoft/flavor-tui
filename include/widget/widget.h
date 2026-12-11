@@ -200,12 +200,35 @@ typedef void (*flv_widget_event_fn)(flv_widget *self, void *user);
 typedef struct flv_widget_vtable {
 	void  (*draw)        (flv_widget *self, flv_canvas *c);
 	int   (*handle_key)  (flv_widget *self, int key);
-	int   (*handle_mouse)(flv_widget *self, flv_mouse_event ev,
-						  int x, int y);
+	int   (*handle_mouse)(flv_widget *self, flv_mouse_event ev, int x, int y);
 
 	void  (*focus_first) (flv_widget *self);
 	void  (*focus_last)  (flv_widget *self);
 	void  (*focus_clear) (flv_widget *self);
+
+	/*
+	 * focus_child:
+	 *   Give focus to `child`, which MUST be one of self's direct
+	 *   children. Update self->focused_index accordingly, un-focus
+	 *   the previously focused child (if different), fire the
+	 *   on_focus_change callbacks as usual.
+	 *
+	 *   Programmatic focus bypasses tab_stop and enabled on purpose
+	 *   (same as flv_form_focus): the application asking to focus
+	 *   an invalid field must not be blocked by those flags.
+	 *
+	 *   Leaf widgets and containers that do not manage focus
+	 *   (window in single-child mode still does) leave this NULL.
+	 *   The generic dispatcher falls back to
+	 *   flv_widget_set_focused(child, 1) in that case, which
+	 *   focuses the child but may leave self->focused_index stale
+	 *   until the next Tab navigation recomputes it.
+	 *
+	 *   Returns 1 if the child was focused, 0 otherwise (child is
+	 *   not a direct child, or the container refused for any
+	 *   reason).
+	 */
+	int   (*focus_child) (flv_widget *self, flv_widget *child);
 
 	/*
 	 * get_children:
@@ -286,6 +309,31 @@ struct flv_widget {
  * Capture is global to the process and not thread-safe.
  */
 flv_widget *flv_widget_mouse_capture(void);
+
+/*
+ * flv_widget_focus_path - Focus a specific descendant of `root`.
+ *
+ * Walks the tree from `root` down to `target`, focusing each
+ * intermediate container in turn, and finishes with `target` focused.
+ * On success every ancestor in the path has focused = 1 and its
+ * focused_index points to the next step; siblings of the path are
+ * un-focused. No-op if root == target.
+ *
+ * Uses each container's focus_child() vtable hook when available,
+ * and falls back to flv_widget_set_focused(child, 1) when a level
+ * does not implement it.
+ *
+ * Returns:
+ *   1   target was found and focused
+ *   0   target is NULL, root is NULL, target is not a descendant
+ *       of root, or some level refused the focus
+ *
+ * This is the primitive behind flv_form_report_validity()'s
+ * "focus the first invalid field" behavior, and it works for
+ * arbitrary nesting depths (form -> layout -> sub-form -> ... ->
+ * textbox), not just direct children.
+ */
+int flv_widget_focus_path(flv_widget *root, flv_widget *target);
 
 void flv_widget_set_mouse_capture(flv_widget *w);
 
