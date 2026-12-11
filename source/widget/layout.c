@@ -121,6 +121,13 @@ static void layout_draw(flv_widget *base, flv_canvas *c)
 	}
 }
 
+/*
+ * layout_next_tab_stop - Next child that participates in Tab navigation.
+ *
+ * Same contract as form_next_tab_stop: skip children with tab_stop=0
+ * or enabled=0, return -1 at the boundary (no wrap, the parent
+ * container handles wrap-around).
+ */
 static int layout_next_tab_stop(const flv_layout *l, int from, int dir)
 {
 	int n = l->nchildren;
@@ -162,6 +169,30 @@ static void layout_focus_clear(flv_widget *base)
 	}
 }
 
+static int layout_focus_child(flv_widget *self, flv_widget *child)
+{
+	flv_layout *l = (flv_layout *)self;
+	for (int i = 0; i < l->nchildren; i++)
+	{
+		if (l->children[i] == child)
+		{
+			/*
+			 * Un-focus the previous child so we do not leave two
+			 * children of the same layout focused at the same time.
+			 */
+			if (l->focused_index >= 0 &&
+				l->focused_index < l->nchildren &&
+				l->focused_index != i)
+			{
+				flv_widget_set_focused(l->children[l->focused_index], 0);
+			}
+			l->focused_index = i;
+			flv_widget_set_focused(child, 1);
+			return 1;
+		}
+	}
+	return 0;
+}
 /*
  * layout_handle_key - Process keyboard input.
  *
@@ -186,6 +217,7 @@ static int layout_handle_key(flv_widget *base, int key)
 	{
 		int next = layout_next_tab_stop(l, l->focused_index, +1);
 		if (next < 0) return 0;
+
 		if (l->focused_index >= 0 && l->focused_index < l->nchildren)
 			flv_widget_set_focused(l->children[l->focused_index], 0);
 		l->focused_index = next;
@@ -197,13 +229,13 @@ static int layout_handle_key(flv_widget *base, int key)
 	{
 		int prev = layout_next_tab_stop(l, l->focused_index, -1);
 		if (prev < 0) return 0;
+
 		if (l->focused_index >= 0 && l->focused_index < l->nchildren)
 			flv_widget_set_focused(l->children[l->focused_index], 0);
 		l->focused_index = prev;
 		flv_widget_set_focused(l->children[prev], 1);
 		return 1;
 	}
-
 	return 0;
 }
 
@@ -283,6 +315,7 @@ flv_layout *flv_layout_new(flv_layout_dir dir)
 	l->base.vt.focus_first  = layout_focus_first;
 	l->base.vt.focus_last   = layout_focus_last;
 	l->base.vt.focus_clear  = layout_focus_clear;
+	l->base.vt.focus_child  = layout_focus_child;
 	l->base.vt.destroy      = layout_destroy;
 
 	/* Widgets are enabled by default; calloc leaves this at 0. */
