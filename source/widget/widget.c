@@ -186,6 +186,59 @@ static int collect_path(flv_widget *node, flv_widget *target,
 	return 0;
 }
 
+/*
+ * flv_widget_focus_direct_child - See widget/widget.h for the contract.
+ *
+ * Implementation notes:
+ *
+ *   The loop is O(n) because containers keep their children in plain
+ *   arrays with no auxiliary index. In practice n is small (a form
+ *   rarely has more than a dozen fields, a layout rarely more than a
+ *   handful), so the cost is negligible.
+ *
+ *   The bounds check on *focused_index tolerates a stale or
+ *   uninitialized value: -1 at construction time, or an index that
+ *   became stale after remove_child. We refuse to un-focus an
+ *   out-of-range slot; dereferencing it would be a use-after-free or
+ *   an out-of-bounds read. The container is expected to keep
+ *   *focused_index coherent with respect to add/remove; this helper
+ *   only guards against transient inconsistencies during focus
+ *   transitions.
+ *
+ *   The early-return on invalid arguments is defensive: focus_child()
+ *   hooks receive the child from the vtable dispatcher, which already
+ *   validated types, but a user-defined container could call this
+ *   directly with bad arguments. Better to return 0 than to crash.
+ */
+int flv_widget_focus_direct_child(flv_widget **children, int nchildren,
+								  int *focused_index, flv_widget *child)
+{
+	if (!children || !focused_index || !child || nchildren <= 0)
+		return 0;
+
+	for (int i = 0; i < nchildren; i++)
+	{
+		if (children[i] != child)
+			continue;
+
+		/*
+		 * Un-focus the previously focused sibling, if any, so two
+		 * children of the same container are never focused at once.
+		 * prev != i skips the case where the target is already the
+		 * focused child: set_focused(child, 1) below is a no-op then,
+		 * and we do not want to un-focus and immediately re-focus it.
+		 */
+		int prev = *focused_index;
+		if (prev >= 0 && prev < nchildren && prev != i)
+			flv_widget_set_focused(children[prev], 0);
+
+		*focused_index = i;
+		flv_widget_set_focused(child, 1);
+		return 1;
+	}
+	return 0;
+}
+
 int flv_widget_focus_path(flv_widget *root, flv_widget *target)
 {
 	if (!root || !target) return 0;

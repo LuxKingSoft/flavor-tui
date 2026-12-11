@@ -451,27 +451,30 @@ static void window_focus_clear(flv_widget *base)
 	}
 }
 
+/*
+ * window_focus_child - Focus a specific direct child of the window.
+ *
+ * This is the focus_child vtable hook: it is what
+ * flv_widget_focus_path() calls when it needs to route focus through
+ * the window on its way to a deeper descendant.
+ *
+ * The window currently hosts exactly one child (see the single-child
+ * contract in flv_window_add_child), so the loop inside
+ * flv_widget_focus_direct_child always terminates after at most one
+ * iteration in practice. Using the generic helper instead of a
+ * single-line assignment keeps the hook future-proof if the
+ * single-child contract is ever relaxed.
+ *
+ * Delegates to flv_widget_focus_direct_child() for the standard
+ * bookkeeping. The window has no ensure_visible() and no
+ * on_focus_change; the caller handles any additional logic.
+ */
 static int window_focus_child(flv_widget *self, flv_widget *child)
 {
 	flv_window *w = (flv_window *)self;
-	for (int i = 0; i < w->nchildren; i++)
-	{
-		if (w->children[i] == child)
-		{
-			if (w->focused_index >= 0 &&
-				w->focused_index < w->nchildren &&
-				w->focused_index != i)
-			{
-				flv_widget_set_focused(w->children[w->focused_index], 0);
-			}
-			w->focused_index = i;
-			flv_widget_set_focused(child, 1);
-			return 1;
-		}
-	}
-	return 0;
+	return flv_widget_focus_direct_child(w->children, w->nchildren,
+										 &w->focused_index, child);
 }
-
 /*
  * window_handle_key - Process keyboard input.
  *

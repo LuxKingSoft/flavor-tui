@@ -169,30 +169,29 @@ static void layout_focus_clear(flv_widget *base)
 	}
 }
 
+/*
+ * layout_focus_child - Focus a specific direct child of the layout.
+ *
+ * This is the focus_child vtable hook: it is what
+ * flv_widget_focus_path() calls when it needs to route focus through
+ * a layout on its way to a deeper descendant.
+ *
+ * Delegates to flv_widget_focus_direct_child(), which handles the
+ * full bookkeeping (find the child, un-focus the previous one,
+ * update focused_index, fire the focus callbacks).
+ *
+ * The layout does NOT scroll: unlike form, it has no ensure_visible()
+ * step. If a layout overflows its rect, children are clipped by
+ * layout_draw; there is no scroll offset to adjust. The caller that
+ * needs scrolling should use a form instead.
+ */
 static int layout_focus_child(flv_widget *self, flv_widget *child)
 {
 	flv_layout *l = (flv_layout *)self;
-	for (int i = 0; i < l->nchildren; i++)
-	{
-		if (l->children[i] == child)
-		{
-			/*
-			 * Un-focus the previous child so we do not leave two
-			 * children of the same layout focused at the same time.
-			 */
-			if (l->focused_index >= 0 &&
-				l->focused_index < l->nchildren &&
-				l->focused_index != i)
-			{
-				flv_widget_set_focused(l->children[l->focused_index], 0);
-			}
-			l->focused_index = i;
-			flv_widget_set_focused(child, 1);
-			return 1;
-		}
-	}
-	return 0;
+	return flv_widget_focus_direct_child(l->children, l->nchildren,
+										 &l->focused_index, child);
 }
+
 /*
  * layout_handle_key - Process keyboard input.
  *

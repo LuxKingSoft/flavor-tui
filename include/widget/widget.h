@@ -335,6 +335,50 @@ flv_widget *flv_widget_mouse_capture(void);
  */
 int flv_widget_focus_path(flv_widget *root, flv_widget *target);
 
+/*
+ * flv_widget_focus_direct_child - Focus one of a container's direct children.
+ *
+ * This is the primitive that focus_child() vtable hooks are typically
+ * built on top of. It performs the bookkeeping that every index-based
+ * container needs when it wants to make a specific child the focused
+ * one:
+ *
+ *   1. Find `child` in children[0..nchildren).
+ *   2. If found, un-focus children[*focused_index] (the previously
+ *      focused sibling), unless that slot is the same one we are about
+ *      to focus again.
+ *   3. Store the new index in *focused_index.
+ *   4. Call flv_widget_set_focused(child, 1), which fires the
+ *      on_focus_in callback and, for containers, propagates focus
+ *      to the child's first tab-stoppable descendant.
+ *
+ * Every step is idempotent: if `child` is already the focused one,
+ * the function is a no-op from the caller's perspective (the
+ * un-focus step is skipped, the assignment writes the same value,
+ * and set_focused(1) short-circuits when already focused).
+ *
+ * Parameters:
+ *   children       : The container's children array. Must not be NULL.
+ *   nchildren      : Number of valid entries in `children`. Must be > 0.
+ *   focused_index  : Pointer to the container's focused_index field.
+ *                    The container MUST store the focused child's
+ *                    index in an int at *focused_index for the helper
+ *                    to keep it in sync. Passing NULL returns 0.
+ *   child          : The child to focus. Must be one of children[].
+ *
+ * Returns:
+ *   1   child was found and is now focused.
+ *   0   arguments are invalid, or child is not in children[].
+ *
+ * Containers that need those extra behaviors should NOT call this
+ * helper directly; they should call their own focus routine, which
+ * in turn may or may not delegate here. flv_form_focus_child() is
+ * an example: it delegates to flv_form_focus() for exactly this
+ * reason.
+ */
+int flv_widget_focus_direct_child(flv_widget **children, int nchildren,
+								  int *focused_index, flv_widget *child);
+
 void flv_widget_set_mouse_capture(flv_widget *w);
 
 /*
