@@ -689,37 +689,49 @@ static void layout_focus_clear(flv_widget *base)
 	if (l->focused_index >= 0 && l->focused_index < l->nchildren) {
 		flv_widget_set_focused(l->children[l->focused_index], 0);
 	}
+	l->focused_index = -1;
 }
 
 /*
  * layout_focus_child - Focus a specific direct child of the layout.
  *
- * This is the focus_child vtable hook: it is what
- * flv_widget_focus_path() calls when it needs to route focus through
- * a layout on its way to a deeper descendant.
+ * This is the focus_child vtable hook, called by flv_widget_focus_path()
+ * when it needs to route focus through the layout to a deeper descendant
+ * (e.g. from flv_form_report_validity to an invalid textbox nested in
+ * a row layout).
  *
- * Delegates to flv_widget_focus_direct_child(), which handles the
- * full bookkeeping (find the child, un-focus the previous one,
- * update focused_index, fire the focus callbacks).
- *
- * The layout does NOT scroll: unlike form, it has no ensure_visible()
- * step. If a layout overflows its rect, children are clipped by
- * layout_draw; there is no scroll offset to adjust. The caller that
- * needs scrolling should use a form instead.
+ * Delegates the bookkeeping to flv_widget_focus_direct_child(), then
+ * calls flv_layout_ensure_visible() so the newly focused child is
+ * scrolled into view when the relevant axis is AUTO/SCROLL. This is
+ * what makes "submit an invalid form" work in a scrolled layout: the
+ * first invalid field becomes visible without the caller having to
+ * scroll manually.
  */
 static int layout_focus_child(flv_widget *self, flv_widget *child)
 {
 	flv_layout *l = (flv_layout *)self;
-	return flv_widget_focus_direct_child(l->children, l->nchildren,
-										 &l->focused_index, child);
+	int r = flv_widget_focus_direct_child(l->children, l->nchildren,
+										  &l->focused_index, child);
+	if (r)
+		flv_layout_ensure_visible(l, child);
+	return r;
 }
 
 /*
  * layout_handle_key - Process keyboard input.
  *
  * - Ignores keys if the layout is disabled or empty.
- * - Tab and Shift-Tab cycle focus between children.
- * - Other keys are forwarded to the focused child.
+ * - Offers the key to the focused child first (so a textbox inside a
+ *   row layout consumes its own keys before the layout tries).
+ * - Tab / Shift-Tab cycle focus, honoring wrap_focus.
+ * - Up / Down move focus, falling back to a 1-row scroll when there is
+ *   no focusable child in that direction.
+ * - Page Up / Page Down scroll by one viewport height.
+ * - Home / End focus first / last AND scroll to top / bottom.
+ *
+ * Every focus move calls flv_layout_ensure_visible() so the layout
+ * auto-scrolls to reveal the newly focused child. This is what makes
+ * arrow-key navigation usable in a layout taller than its rect.
  */
 static int layout_handle_key(flv_widget *base, int key)
 {
@@ -727,36 +739,117 @@ static int layout_handle_key(flv_widget *base, int key)
 	if (!base->enabled) return 0;
 	if (l->nchildren == 0) return 0;
 
-	/* Give focused child first crack */
+	/* Give the focused child first crack at the key. */
 	if (l->focused_index >= 0 && l->focused_index < l->nchildren)
 	{
 		if (flv_widget_handle_key(l->children[l->focused_index], key))
 			return 1;
 	}
 
-	if (key == flv_global_keys.focus_next)
+	/* --- Tab / Shift-Tab (with optional wrap) --- */
+	if (key == flv_global_keys.focus_next || key == flv_global_keys.focus_prev)
 	{
-		int next = layout_next_tab_stop(l, l->focused_index, +1);
-		if (next < 0) return 0;
+		int dir  = (key == flv_global_keys.focus_next) ? +1 : -1;
+		int next = layout_next_tab_stop(l, l->focused_index, dir);
+		if (next < 0 && l->wrap_focus)
+			next = layout_next_tab_stop(l, dir > 0 ? -1 : l->nchildren, dir);
+		if (next < 0) return 0;   /* no wrap and at boundary: bubble up */
 
 		if (l->focused_index >= 0 && l->focused_index < l->nchildren)
 			flv_widget_set_focused(l->children[l->focused_index], 0);
 		l->focused_index = next;
 		flv_widget_set_focused(l->children[next], 1);
+		flv_layout_ensure_visible(l, l->children[next]);
 		return 1;
 	}
 
-	if (key == flv_global_keys.focus_prev)
+	/*
+	 * Compute the scroll bounds once; every scroll branch below uses
+	 * them. We only need the main axis (Y for VERTICAL, X for HORIZONTAL)
+	 * because directional scrolling in a layout is a main-axis concept
+	 * (cross-axis scrolling is done via the scrollbar or Shift+wheel,
+	 * not via arrow keys).
+	 */
+	int main_is_y = (l->dir == FLV_LAYOUT_VERTICAL);
+
+	int content_w, content_h;
+	layout_content_extent(l, &content_w, &content_h, NULL);
+	int vp_w, vp_h;
+	layout_resolve_scrollbars(l, content_w, content_h, NULL, NULL, &vp_w, &vp_h);
+
+	int main_view = main_is_y ? vp_h : vp_w;
+	int main_content = main_is_y ? content_h : content_w;
+	int max_main = main_content - main_view;
+	if (max_main < 0) max_main = 0;
+	int *scroll_main = main_is_y ? &l->scroll_y : &l->scroll_x;
+
+	/* --- Up / Down: directional focus, scroll fallback --- */
+	if (key == flv_global_keys.focus_up || key == flv_global_keys.focus_down)
 	{
-		int prev = layout_next_tab_stop(l, l->focused_index, -1);
-		if (prev < 0) return 0;
+		int dir  = (key == flv_global_keys.focus_down) ? +1 : -1;
+		int next = layout_next_tab_stop(l, l->focused_index, dir);
+		if (next < 0 && l->wrap_focus)
+			next = layout_next_tab_stop(l, dir > 0 ? -1 : l->nchildren, dir);
 
-		if (l->focused_index >= 0 && l->focused_index < l->nchildren)
-			flv_widget_set_focused(l->children[l->focused_index], 0);
-		l->focused_index = prev;
-		flv_widget_set_focused(l->children[prev], 1);
+		if (next >= 0)
+		{
+			if (l->focused_index >= 0 && l->focused_index < l->nchildren)
+				flv_widget_set_focused(l->children[l->focused_index], 0);
+			l->focused_index = next;
+			flv_widget_set_focused(l->children[next], 1);
+			flv_layout_ensure_visible(l, l->children[next]);
+			return 1;
+		}
+		/* No focusable child that way: scroll by one cell. */
+		if (dir > 0 && *scroll_main < max_main) { (*scroll_main)++; return 1; }
+		if (dir < 0 && *scroll_main > 0)       { (*scroll_main)--; return 1; }
+		return 0;
+	}
+
+	/* --- Page Up / Page Down: scroll by one viewport --- */
+	if (key == flv_global_keys.focus_page_up)
+	{
+		*scroll_main -= main_view;
+		if (*scroll_main < 0) *scroll_main = 0;
 		return 1;
 	}
+	if (key == flv_global_keys.focus_page_down)
+	{
+		*scroll_main += main_view;
+		if (*scroll_main > max_main) *scroll_main = max_main;
+		return 1;
+	}
+
+	/* --- Home / End: focus first / last, and scroll to top / bottom --- */
+	if (key == flv_global_keys.focus_first)
+	{
+		int idx = layout_next_tab_stop(l, -1, +1);
+		if (idx >= 0 && l->focused_index != idx)
+		{
+			if (l->focused_index >= 0 && l->focused_index < l->nchildren)
+				flv_widget_set_focused(l->children[l->focused_index], 0);
+			l->focused_index = idx;
+			flv_widget_set_focused(l->children[idx], 1);
+			flv_layout_ensure_visible(l, l->children[idx]);
+		}
+		*scroll_main = 0;
+		return 1;
+	}
+	if (key == flv_global_keys.focus_last)
+	{
+		int idx = layout_next_tab_stop(l, l->nchildren, -1);
+		if (idx >= 0 && l->focused_index != idx)
+		{
+			if (l->focused_index >= 0 && l->focused_index < l->nchildren)
+				flv_widget_set_focused(l->children[l->focused_index], 0);
+			l->focused_index = idx;
+			flv_widget_set_focused(l->children[idx], 1);
+			flv_layout_ensure_visible(l, l->children[idx]);
+		}
+		*scroll_main = max_main;
+		return 1;
+	}
+
 	return 0;
 }
 
@@ -771,8 +864,30 @@ static int layout_handle_mouse(flv_widget *base, flv_mouse_event ev,
 							   int x, int y)
 {
 	flv_layout *l = (flv_layout *)base;
+	int redraw = 0;
 
 	if (!base->enabled) return 0;
+
+	if (ev == FLV_MOUSE_EVENT_MOVE)
+	{
+		int old = base->hovered;
+		base->hovered = flv_rect_contains(base->rect, x, y);
+		if (old != base->hovered) redraw = 1;
+	}
+
+	/*
+	 * Scrollbars take priority: they own the right column / bottom
+	 * row of the layout rect. A drag on the thumb must reach them
+	 * before any child whose rect happens to overlap the same pixel
+	 * (which only happens on a very narrow layout, but is a real
+	 * case in a horizontal form row).
+	 */
+	if (l->vscroll &&
+		flv_widget_handle_mouse((flv_widget *)l->vscroll, ev, x, y))
+		redraw = 1;
+	if (l->hscroll &&
+		flv_widget_handle_mouse((flv_widget *)l->hscroll, ev, x, y))
+		redraw = 1;
 
 	if (ev == FLV_MOUSE_EVENT_CLICK)
 	{
