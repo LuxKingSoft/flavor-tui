@@ -897,10 +897,8 @@ static int layout_handle_mouse(flv_widget *base, flv_mouse_event ev,
 			{
 				if (l->focused_index != i)
 				{
-					if (l->focused_index >= 0 &&
-						l->focused_index < l->nchildren)
+					if (l->focused_index >= 0 && l->focused_index < l->nchildren)
 						flv_widget_set_focused(l->children[l->focused_index], 0);
-
 					l->focused_index = i;
 					flv_widget_set_focused(l->children[i], 1);
 				}
@@ -912,9 +910,9 @@ static int layout_handle_mouse(flv_widget *base, flv_mouse_event ev,
 	for (int i = 0; i < l->nchildren; i++)
 	{
 		if (flv_widget_handle_mouse(l->children[i], ev, x, y))
-			return 1;
+			redraw = 1;
 	}
-	return 0;
+	return redraw;
 }
 
 /*
