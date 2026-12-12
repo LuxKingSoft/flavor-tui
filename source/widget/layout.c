@@ -922,6 +922,8 @@ static int layout_handle_mouse(flv_widget *base, flv_mouse_event ev,
 static void layout_destroy(flv_widget *base)
 {
 	flv_layout *l = (flv_layout *)base;
+	if (l->hscroll) flv_widget_destroy((flv_widget *)l->hscroll);
+	if (l->vscroll) flv_widget_destroy((flv_widget *)l->vscroll);
 	free(l->children);
 	free(l);
 }
@@ -951,6 +953,14 @@ flv_layout *flv_layout_new(flv_layout_dir dir)
 	l->base.vt.focus_clear  = layout_focus_clear;
 	l->base.vt.focus_child  = layout_focus_child;
 	l->base.vt.destroy      = layout_destroy;
+
+	l->overflow_x   = FLV_OVERFLOW_HIDDEN;
+	l->overflow_y   = FLV_OVERFLOW_HIDDEN;
+	l->scroll_x     = 0;
+	l->scroll_y     = 0;
+	l->hscroll      = NULL;
+	l->vscroll      = NULL;
+	l->wrap_focus   = 0;
 
 	/* Widgets are enabled by default; calloc leaves this at 0. */
 	l->base.enabled = 1;
