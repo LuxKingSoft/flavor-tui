@@ -5,10 +5,10 @@
 /*
  * layout.c - Implementation of the vertical/horizontal layout container.
  *
- * A layout divides its available space evenly among its children,
- * respecting per-child margins, spacing, and alignment. It does not
- * scroll; if children do not fit, they are clipped to the layout's
- * rect (or the child's slot) to prevent visual overflow.
+ * A layout stacks (VERTICAL) or flows (HORIZONTAL) its children, applying per-child
+ * margins, spacing and alignment. It supports CSS-like per-axis overflow (overflow_x,
+ * overflow_y) with optional scrollbars (AUTO/SCROLL); the default (HIDDEN) reproduces the
+ * historical "equal cells, clipped" behavior.
  *
  * Key logic:
  *   - Divides the layout rect into equal-sized cells (plus spacing).
@@ -397,4 +397,206 @@ void flv_layout_set_stretch(flv_layout *l, int stretch_width)
 {
 	if (!l) return;
 	l->stretch_width = stretch_width;
+}
+
+/*
+ * on_layout_hscroll / on_layout_vscroll - Scrollbar change callbacks.
+ *
+ * The internal scrollbars notify the layout when the user drags the
+ * thumb or scrolls with the wheel. We store the offset back into
+ * l->scroll_x / l->scroll_y; the next layout_draw() clamps it to the
+ * current content extent (no need to clamp here: the caller is a
+ * user gesture, and layout_draw is about to run before any other
+ * observer reads the offset).
+ */
+static void on_layout_vscroll(void *user, int new_offset)
+{
+	flv_layout *l = (flv_layout *)user;
+	l->scroll_y = new_offset;
+}
+static void on_layout_hscroll(void *user, int new_offset)
+{
+	flv_layout *l = (flv_layout *)user;
+	l->scroll_x = new_offset;
+}
+
+/*
+ * layout_set_overflow_axis - Shared implementation for
+ * flv_layout_set_overflow_x / _y and flv_layout_set_overflow.
+ *
+ * `is_y` selects the axis: 0 = X (horizontal), 1 = Y (vertical).
+ *
+ * Behavior:
+ *   - Writes the new mode to l->overflow_x or l->overflow_y.
+ *   - If the new mode is AUTO or SCROLL and the corresponding
+ *     scrollbar does not exist, allocates it with the right
+ *     orientation and callback.
+ *   - If the new mode is VISIBLE or HIDDEN and the scrollbar exists,
+ *     destroys it and resets the scroll offset for that axis to 0
+ *     (a HIDDEN layout never scrolls, so any previous offset is
+ *     meaningless).
+ *   - Idempotent: same mode -> same mode returns immediately.
+ */
+static void layout_set_overflow_axis(flv_layout *l, int is_y, flv_overflow mode)
+{
+	flv_overflow  *slot  = is_y ? &l->overflow_y : &l->overflow_x;
+	flv_scrollbar **bar  = is_y ? &l->vscroll : &l->hscroll;
+	int           *off   = is_y ? &l->scroll_y : &l->scroll_x;
+
+	if (*slot == mode) return;
+	*slot = mode;
+
+	int want_bar = mode_scrolls(mode);
+	if (want_bar && !*bar)
+	{
+		*bar = flv_scrollbar_new(
+			is_y ? FLV_SCROLLBAR_VERTICAL : FLV_SCROLLBAR_HORIZONTAL,
+			is_y ? on_layout_vscroll     : on_layout_hscroll,
+			l);
+	}
+	else if (!want_bar && *bar)
+	{
+		flv_widget_destroy((flv_widget *)*bar);
+		*bar = NULL;
+		*off = 0;
+	}
+}
+
+void flv_layout_set_overflow_x(flv_layout *l, flv_overflow mode)
+{
+	if (!l) return;
+	layout_set_overflow_axis(l, 0, mode);
+}
+
+void flv_layout_set_overflow_y(flv_layout *l, flv_overflow mode)
+{
+	if (!l) return;
+	layout_set_overflow_axis(l, 1, mode);
+}
+
+/*
+ * flv_layout_set_overflow - Set both axes in one call.
+ *
+ * Convenience for the common "configure once at construction" case:
+ *
+ *     flv_layout_set_overflow(l, FLV_OVERFLOW_HIDDEN, FLV_OVERFLOW_AUTO);
+ *
+ * Equivalent to calling flv_layout_set_overflow_x() then
+ * flv_layout_set_overflow_y(); both axes resolve independently.
+ */
+void flv_layout_set_overflow(flv_layout *l, flv_overflow overflow_x,
+							 flv_overflow overflow_y)
+{
+	if (!l) return;
+	layout_set_overflow_axis(l, 0, overflow_x);
+	layout_set_overflow_axis(l, 1, overflow_y);
+}
+
+/*
+ * flv_layout_focus - Move focus to the child at `index` (-1 clears).
+ *
+ *   - index == -1 clears focus without scrolling.
+ *   - Same-index refocus is a no-op if the child is already focused;
+ *     if the flag was cleared externally, we re-focus (stale fix).
+ *   - On a real move, un-focus old, set new, ensure_visible(new).
+ */
+flv_error flv_layout_focus(flv_layout *l, int index)
+{
+	if (!l) return FLV_INVALID_ARG;
+	if (index < -1 || index >= l->nchildren) return FLV_INVALID_ARG;
+
+	if (index == l->focused_index)
+	{
+		if (index < 0) return FLV_OK;
+		if (l->children[index]->focused) return FLV_OK;
+		/* else stale: fall through and really focus */
+	}
+
+	if (l->focused_index >= 0 && l->focused_index < l->nchildren)
+		flv_widget_set_focused(l->children[l->focused_index], 0);
+
+	l->focused_index = index;
+
+	if (index >= 0)
+	{
+		flv_widget_set_focused(l->children[index], 1);
+		flv_layout_ensure_visible(l, l->children[index]);
+	}
+	return FLV_OK;
+}
+
+int flv_layout_get_focused(const flv_layout *l)
+{
+	if (!l) return -1;
+	if (l->focused_index >= 0 && l->focused_index < l->nchildren)
+	{
+		if (l->children[l->focused_index]->focused)
+			return l->focused_index;
+	}
+	/* Recompute if l->focused_index is stale. */
+	for (int i = 0; i < l->nchildren; i++)
+		if (l->children[i]->focused) return i;
+	return -1;
+}
+
+static flv_error layout_focus_step(flv_layout *l, int dir)
+{
+	if (!l) return FLV_INVALID_ARG;
+	int next = layout_next_tab_stop(l, l->focused_index, dir);
+	if (next < 0 && l->wrap_focus)
+		next = layout_next_tab_stop(l, dir > 0 ? -1 : l->nchildren, dir);
+	if (next < 0) return FLV_END;
+	return flv_layout_focus(l, next);
+}
+
+flv_error flv_layout_focus_next(flv_layout *l) { return layout_focus_step(l, +1); }
+flv_error flv_layout_focus_prev(flv_layout *l) { return layout_focus_step(l, -1); }
+
+void flv_layout_set_wrap_focus(flv_layout *l, int wrap)
+{
+	if (!l) return;
+	l->wrap_focus = wrap ? 1 : 0;
+}
+
+flv_error flv_layout_remove_child(flv_layout *l, flv_widget *child)
+{
+	if (!l || !child) return FLV_INVALID_ARG;
+
+	int idx = -1;
+	for (int i = 0; i < l->nchildren; i++)
+		if (l->children[i] == child) { idx = i; break; }
+	if (idx < 0) return FLV_INVALID_ARG;
+
+	int was_focused = (idx == l->focused_index);
+	if (child->focused) flv_widget_set_focused(child, 0);
+
+	memmove(&l->children[idx], &l->children[idx + 1],
+			(size_t)(l->nchildren - idx - 1) * sizeof(flv_widget *));
+	l->nchildren--;
+
+	if (was_focused)
+		l->focused_index = -1;
+	else if (l->focused_index > idx)
+		l->focused_index--;
+
+	/*
+	 * Removing a child shrinks the content. Clamp now rather than
+	 * waiting for the next draw, so an app that queries scroll_x/y
+	 * between the remove and the redraw never sees an out-of-range
+	 * offset.
+	 */
+	layout_clamp_scroll(l);
+	return FLV_OK;
+}
+
+void flv_layout_clear(flv_layout *l)
+{
+	if (!l) return;
+	for (int i = 0; i < l->nchildren; i++)
+		if (l->children[i]->focused)
+			flv_widget_set_focused(l->children[i], 0);
+	l->nchildren     = 0;
+	l->focused_index = -1;
+	l->scroll_x      = 0;
+	l->scroll_y      = 0;
 }
