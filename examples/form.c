@@ -209,7 +209,7 @@ int main(void)
 
 	while (running)
 	{
-		flv_canvas_fill(canvas, flv_canvas_rect(canvas), ' ', flv_style_default());
+		flv_canvas_fill(canvas, flv_rect_make(0, 0, w, h), ' ', flv_style_default());
 		flv_widget_draw((flv_widget *)win, canvas);
 		flv_render(canvas);
 
@@ -258,7 +258,7 @@ int main(void)
 		/* Redraw only when something changed. */
 		if (needs_redraw)
 		{
-			flv_canvas_fill(canvas, flv_canvas_rect(canvas), ' ',
+			flv_canvas_fill(canvas, flv_rect_make(0, 0, w, h), ' ',
 							flv_style_default());
 			flv_widget_draw((flv_widget *)win, canvas);
 			flv_render(canvas);
