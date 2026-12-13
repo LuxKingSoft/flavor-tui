@@ -2,7 +2,6 @@
 #include "canvas_private.h"
 #include "core/utf8.h"
 #include <stdlib.h>
-#include <string.h>
 
 /*
  * canvas.c - Implementation of the memory-based drawing surface.
@@ -16,6 +15,12 @@
  *
  * This mapping is crucial for performance. Iterating row by row ensures
  * sequential memory access, which is highly cache-friendly.
+ *
+ * Clipping is per-axis (flv_clip). Both rects are almost always
+ * identical; they differ only when a container explicitly opts into
+ *
+ * per-axis clipping (e.g. a scrolled layout leaves the cross axis
+ * unclipped while clipping the scrolled axis to its viewport).
  */
 
 /*
@@ -29,9 +34,10 @@ flv_canvas *flv_canvas_new(int w, int h)
 {
 	flv_canvas *c = malloc(sizeof(*c));
 	if (!c) return NULL;
-	c->rect = flv_rect_make(0, 0, w, h);
 	c->width = w;
 	c->height = h;
+	flv_rect full = flv_rect_make(0, 0, w, h);
+	c->clip = (flv_clip){ full, full };
 	/*
 	 * Allocate the flat array of cells.
 	 * calloc is used to zero-initialize the memory.
@@ -45,51 +51,34 @@ flv_canvas *flv_canvas_new(int w, int h)
 	return c;
 }
 
-/*
- * flv_canvas_free - Release the canvas and its internal buffer.
- */
-void flv_canvas_free(flv_canvas *c)
+flv_clip flv_canvas_get_clip(const flv_canvas *c)
 {
-	if (!c) return;
-	free(c->cells);
-	free(c);
+	return c->clip;
+}
+
+void flv_canvas_set_clip(flv_canvas *c, flv_clip clip)
+{
+	if (c) c->clip = clip;
+}
+
+void flv_canvas_set_clip_uniform(flv_canvas *c, flv_rect r)
+{
+	if (c) c->clip = (flv_clip){ r, r };
 }
 
 /*
- * flv_canvas_rect - Return the current clipping rectangle.
- */
-flv_rect flv_canvas_rect(const flv_canvas *c)
-{
-	return c->rect;
-}
-
-/*
- * flv_canvas_set_rect - Update the clipping rectangle.
+ * flv_canvas_put - Write a single codepoint at (x, y) with style `s`.
  *
- * Used by containers (like layout or form) to restrict a child's drawing
- * area to its assigned slot, preventing visual overflow.
- */
-void flv_canvas_set_rect(flv_canvas *c, flv_rect r)
-{
-	if (c) c->rect = r;
-}
-
-/*
- * flv_canvas_put - Draw a single codepoint with a style.
- *
- * Bounds checking (clipping):
- *   The function checks if the coordinates fall inside `c->rect`. If not,
- *   the write is silently ignored. This guarantees that widgets can draw
- *   without worrying about spilling over into neighboring widgets.
- *
- * Flat array indexing:
- *   Converts the (x, y) pair to a 1D index to access the correct cell.
+ * The write is clipped against both the X and the Y clip rect. Returns
+ * FLV_OK on success (including clipped writes), FLV_INVALID_ARG if
+ * `c` is NULL or `codepoint` is 0.
  */
 flv_error flv_canvas_put(flv_canvas *c, int x, int y, unsigned cp, flv_style s)
 {
 	if (!c || cp == 0) return FLV_INVALID_ARG;
-	/* Clip against the current viewport */
-	if (!flv_rect_contains(c->rect, x, y)) return FLV_OK;
+
+	if (x <  c->clip.x.x || x >= c->clip.x.x + c->clip.x.w) return FLV_OK;
+	if (y <  c->clip.y.y || y >= c->clip.y.y + c->clip.y.h) return FLV_OK;
 
 	/* Map 2D coordinates to 1D index */
 	int idx = y * c->width + x;
@@ -107,11 +96,21 @@ flv_error flv_canvas_put(flv_canvas *c, int x, int y, unsigned cp, flv_style s)
 		 */
 		if (s.bg == FLV_COLOR_TRANSPARENT)
 			s.bg = c->cells[idx].style.bg;
-
-		c->cells[idx].ch = cp;
+		c->cells[idx].ch    = cp;
 		c->cells[idx].style = s;
 	}
 	return FLV_OK;
+}
+
+
+/*
+ * flv_canvas_free - Release the canvas and its internal buffer.
+ */
+void flv_canvas_free(flv_canvas *c)
+{
+	if (!c) return;
+	free(c->cells);
+	free(c);
 }
 
 /*

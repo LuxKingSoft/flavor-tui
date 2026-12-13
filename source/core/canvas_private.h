@@ -18,7 +18,7 @@ typedef struct {
  * so it can iterate efficiently to render the screen.
  */
 struct flv_canvas {
-	flv_rect rect;
+	flv_clip clip;
 	int width;
 	int height;
 	flv_cell *cells;
