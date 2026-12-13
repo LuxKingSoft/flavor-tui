@@ -3,7 +3,6 @@
 #include "core/utf8.h"
 #include "core/regex.h"
 #include <stdlib.h>
-#include <string.h>
 #include <errno.h>            /* ERANGE */
 /*
  * textbox.c - Implementation of the generic multi-line text input.
@@ -388,10 +387,25 @@ static void textbox_draw(flv_widget *base, flv_canvas *c)
 											 &text_w, &text_h, &has_hbar, &has_vbar);
 	if (!lines) return;
 
-	/* Set up clipping to prevent text from drawing over the scrollbars or borders */
-	flv_rect old_rect = flv_canvas_rect(c);
+	/*
+	 * Clip the text drawing to the viewport (widget rect minus
+	 * border padding minus scrollbar reservations). This is what
+	 * prevents the buffer from painting over the scrollbars when
+	 * the buffer is longer than the visible window.
+	 *
+	 * Per-axis intersection: the textbox tightens BOTH axes to the
+	 * same viewport rect, but it must preserve any per-axis state
+	 * the parent set. Intersecting each axis separately does both
+	 * jobs at once. The textbox itself never produces non-uniform
+	 * clips; only layout does.
+	 */
+	flv_clip old_clip = flv_canvas_get_clip(c);
 	flv_rect clip_rect = flv_rect_make(r.x + pad_x, r.y + pad_y, text_w, text_h);
-	flv_canvas_set_rect(c, flv_rect_intersect(old_rect, clip_rect));
+	flv_clip new_clip = {
+		flv_rect_intersect(old_clip.x, clip_rect),
+		flv_rect_intersect(old_clip.y, clip_rect)
+	};
+	flv_canvas_set_clip(c, new_clip);
 
 	/* Vertical centering logic */
 	int start_y = 0;
@@ -466,7 +480,7 @@ static void textbox_draw(flv_widget *base, flv_canvas *c)
 	}
 
 	/* Restore original clipping before drawing scrollbars */
-	flv_canvas_set_rect(c, old_rect);
+	flv_canvas_set_clip(c, old_clip);
 
 	if (has_vbar)
 	{

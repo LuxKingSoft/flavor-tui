@@ -300,43 +300,47 @@ static void layout_clamp_scroll(flv_layout *l)
 }
 
 /*
- * layout_clip_for - Compute the effective canvas clip rect.
+ * layout_clip_for - Compute the effective per-axis clip for children.
  *
- *   VISIBLE : no additional clip (return the current canvas rect).
- *   HIDDEN  : clip to the layout's rect (CSS "hidden").
- *   AUTO    : clip to the viewport (rect minus scrollbar reservations).
- *   SCROLL  : same as AUTO.
+ * Each axis resolves independently:
  *
- * The caller intersects this with the current canvas rect before
- * drawing each child.
+ *   VISIBLE          this axis is not clipped by the layout; the
+ *                    incoming clip (typically the parent's) applies.
+ *   HIDDEN           this axis is clipped to the layout's rect.
+ *   AUTO / SCROLL    this axis is clipped to the viewport (layout
+ *                    rect minus any reserved scrollbar cells).
  *
- * LIMITATION - per-axis clipping is not possible today:
- *   flv_canvas exposes a single clip rect, not separate X / Y clips.
- *   When one axis is AUTO/SCROLL and the other is VISIBLE, the
- *   VISIBLE axis is clipped too, because the viewport rect (which
- *   subtracts scrollbar cells on the AUTO axis) becomes the single
- *   clip source. Truly per-axis clipping would require drawing the
- *   children twice with different clips, doubling the draw cost for
- *   a rare configuration. The common combinations
- *   (VISIBLE / VISIBLE, HIDDEN / HIDDEN, AUTO / HIDDEN, HIDDEN / AUTO,
- *   AUTO / AUTO, SCROLL / *) all behave correctly.
+ * Per-axis resolution is what makes VISIBLE + AUTO actually work:
+ * content escapes on the VISIBLE axis while still being clipped to
+ * the viewport on the AUTO axis. A single-rect clip had to pick one
+ * of the two, silently degrading VISIBLE to HIDDEN whenever the
+ * other axis scrolled.
+ *
+ * `cur_clip` is the incoming clip (usually the parent's). The returned
+ * clip never expands any axis: each axis is either left untouched
+ * (VISIBLE) or intersected with a box that is already inside
+ * `cur_clip`.
  */
-static flv_rect layout_clip_for(const flv_layout *l, flv_rect cur_clip, int vp_w, int vp_h)
+static flv_clip layout_clip_for(const flv_layout *l, flv_clip cur_clip, int vp_w, int vp_h)
 {
 	flv_rect r = l->base.rect;
+	flv_clip out = cur_clip;
 
-	/* layout_overflow_visible could also be used here */
-	if (l->overflow_x == FLV_OVERFLOW_VISIBLE &&
-		l->overflow_y == FLV_OVERFLOW_VISIBLE)
+	if (l->overflow_x != FLV_OVERFLOW_VISIBLE)
 	{
-		return cur_clip;
+		flv_rect box = layout_overflow_scrolls(l, /*is_y=*/0)
+		? flv_rect_make(r.x, r.y, vp_w, vp_h)
+		: r;
+		out.x = flv_rect_intersect(cur_clip.x, box);
 	}
-
-	int use_viewport = layout_overflow_scrolls(l, 0) || layout_overflow_scrolls(l, 1);
-
-	flv_rect box = use_viewport ? flv_rect_make(r.x, r.y, vp_w, vp_h) : r;
-
-	return flv_rect_intersect(cur_clip, box);
+	if (l->overflow_y != FLV_OVERFLOW_VISIBLE)
+	{
+		flv_rect box = layout_overflow_scrolls(l, /*is_y=*/1)
+		? flv_rect_make(r.x, r.y, vp_w, vp_h)
+		: r;
+		out.y = flv_rect_intersect(cur_clip.y, box);
+	}
+	return out;
 }
 
 /* ------------------------------------------------------------------ */
@@ -421,8 +425,8 @@ static void layout_draw(flv_widget *base, flv_canvas *c)
 	if (l->scroll_x > max_scroll_x) l->scroll_x = max_scroll_x;
 	if (l->scroll_y > max_scroll_y) l->scroll_y = max_scroll_y;
 
-	flv_rect old_clip = flv_canvas_rect(c);
-	flv_rect draw_clip = layout_clip_for(l, old_clip, vp_w, vp_h);
+	flv_clip old_clip = flv_canvas_get_clip(c);
+	flv_clip draw_clip = layout_clip_for(l, old_clip, vp_w, vp_h);
 
 	int main_is_y = (l->dir == FLV_LAYOUT_VERTICAL);
 	int main_overflow  = layout_overflow_scrolls(l, main_is_y);
@@ -502,15 +506,12 @@ static void layout_draw(flv_widget *base, flv_canvas *c)
 		else
 			child->rect = flv_rect_make(abs_main, abs_cross, main_extent, cross_extent);
 
-		/* Visibility test against the draw clip. */
-		if (child->rect.x + child->rect.w > draw_clip.x && \
-			child->rect.x < draw_clip.x + draw_clip.w && \
-			child->rect.y + child->rect.h > draw_clip.y && \
-			child->rect.y < draw_clip.y + draw_clip.h)
+		/* Visibility test against the per-axis draw clip. */
+		if (flv_clip_intersects_rect(draw_clip, child->rect))
 		{
-			flv_canvas_set_rect(c, draw_clip);
+			flv_canvas_set_clip(c, draw_clip);
 			flv_widget_draw(child, c);
-			flv_canvas_set_rect(c, old_clip);
+			flv_canvas_set_clip(c, old_clip);
 		}
 	}
 

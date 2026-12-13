@@ -171,10 +171,30 @@ static void form_draw(flv_widget *base, flv_canvas *c)
 	int has_bar   = (content_h > inner_h);
 	int content_w = inner_w - (has_bar ? 1 : 0);
 
-	/* Viewport clip rect for children. */
-	flv_rect old_rect = flv_canvas_rect(c);
-	flv_rect viewport = flv_rect_make(inner_x, inner_y, content_w, inner_h);
-	flv_rect clip_rect = flv_rect_intersect(old_rect, viewport);
+	/*
+	 * Viewport clip: per-axis intersection with the incoming clip.
+	 *
+	 * Form tightens BOTH axes to the viewport (the form scrolls
+	 * vertically but not horizontally, so both axes are bounded by
+	 * the same viewport rect), but must preserve any per-axis state
+	 * the parent set. This is what makes a form inside a
+	 * VISIBLE/AUTO layout behave correctly: the form's Y axis is
+	 * clipped to its scrollable viewport while the X axis stays as
+	 * the parent left it (VISIBLE lets content escape). Collapsing
+	 * to a single rect would silently degrade the parent's VISIBLE
+	 * axis to HIDDEN, breaking the intent.
+	 *
+	 * The intersection is computed twice (once per axis) even when
+	 * old_clip.x == old_clip.y (the common case), because the cost
+	 * is negligible and the code stays uniform with layout_draw and
+	 * textbox_draw.
+	 */
+	flv_clip old_clip  = flv_canvas_get_clip(c);
+	flv_rect viewport  = flv_rect_make(inner_x, inner_y, content_w, inner_h);
+	flv_clip draw_clip = {
+		flv_rect_intersect(old_clip.x, viewport),
+		flv_rect_intersect(old_clip.y, viewport)
+	};
 
 	int cy = inner_y - f->scroll_top;
 
@@ -201,12 +221,11 @@ static void form_draw(flv_widget *base, flv_canvas *c)
 		int child_h = child->rect.h ? child->rect.h : 3;
 		child->rect = flv_rect_make(child_x, cy, child_w, child_h);
 
-		if (child->rect.y + child->rect.h > inner_y &&
-			child->rect.y < inner_y + inner_h)
+		if (flv_clip_intersects_rect(draw_clip, child->rect))
 		{
-			flv_canvas_set_rect(c, clip_rect);
+			flv_canvas_set_clip(c, draw_clip);
 			flv_widget_draw(child, c);
-			flv_canvas_set_rect(c, old_rect);
+			flv_canvas_set_clip(c, old_clip);
 		}
 
 		cy += child_h + m.bottom + f->spacing;
@@ -287,6 +306,7 @@ static void form_focus_clear(flv_widget *base)
 	if (f->focused_index >= 0 && f->focused_index < f->nchildren) {
 		flv_widget_set_focused(f->children[f->focused_index], 0);
 	}
+	f->focused_index = -1;
 }
 
 /*

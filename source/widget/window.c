@@ -411,18 +411,34 @@ static void window_draw(flv_widget *base, flv_canvas *c)
 	}
 
 	flv_rect content = flv_window_content_rect(w);
-	flv_rect old_rect = flv_canvas_rect(c);
-	flv_rect clip_rect = flv_rect_intersect(old_rect, content);
+	flv_clip old_clip = flv_canvas_get_clip(c);
 
-	flv_canvas_set_rect(c, clip_rect);
+	/*
+	 * Clip the child to the window's content rect on BOTH axes.
+	 * The window does not scroll, so per-axis clipping is not
+	 * needed here: the child's visible area is (by definition) the
+	 * rectangle bounded by the window's chrome on all four sides.
+	 * `flv_canvas_set_clip_uniform` communicates that intent
+	 * directly; using the per-axis setter would also work but would
+	 * suggest a distinction that does not exist.
+	 *
+	 * Note: any per-axis state in `old_clip.x` is preserved for
+	 * future per-axis-aware parents by intersecting the X axis
+	 * separately. When `old_clip` is uniform (the common case) this
+	 * is a plain intersect.
+	 */
+	flv_clip child_clip = {
+		flv_rect_intersect(old_clip.x, content),
+		flv_rect_intersect(old_clip.y, content)
+	};
+	flv_canvas_set_clip(c, child_clip);
 
 	if (w->nchildren > 0)
 	{
 		w->children[0]->rect = content;
 		flv_widget_draw(w->children[0], c);
 	}
-
-	flv_canvas_set_rect(c, old_rect);
+	flv_canvas_set_clip(c, old_clip);
 }
 
 static void window_focus_first(flv_widget *base)
@@ -449,6 +465,7 @@ static void window_focus_clear(flv_widget *base)
 	if (w->focused_index >= 0 && w->focused_index < w->nchildren) {
 		flv_widget_set_focused(w->children[w->focused_index], 0);
 	}
+	w->focused_index = -1;
 }
 
 /*
