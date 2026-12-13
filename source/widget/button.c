@@ -45,7 +45,6 @@ static void button_draw(flv_widget *base, flv_canvas *c)
 	flv_button *b = (flv_button *)base;
 	flv_rect    r = b->base.rect;
 
-	/* get_state resolves normal/hover/focused/pressed flash */
 	const flv_widget_state *state = flv_widget_get_state(base);
 	flv_style        s    = state->bg;
 	flv_border_style bst  = state->border;
@@ -66,11 +65,44 @@ static void button_draw(flv_widget *base, flv_canvas *c)
 		flv_canvas_vline(c, r.x + r.w - 1, r.y + 1, r.h - 2,       bst.v, bc);
 	}
 
+	/*
+	 * Self-clip the label to the button's content rect (rect minus
+	 * the border, if any). Two failure modes this fixes:
+	 *
+	 *   1. Label wider than the rect: the label would spill out
+	 *      when the parent does not clip (VISIBLE layout, root
+	 *      canvas). Border and neighboring pixels would be
+	 *      overwritten. With a parent that DOES clip, the label
+	 *      was already truncated, so this is only a hardening
+	 *      change for the no-clip case.
+	 *
+	 *   2. Label exactly as wide as the rect but the button has
+	 *      a border: centering places the first and last glyph
+	 *      over the border cells, replacing ┌ / ┐. With the
+	 *      content clip, those edge glyphs are silently clipped
+	 *      and the border remains intact.
+	 *
+	 * The centering math is unchanged (still centers over `r`);
+	 * only the draw region is tightened. This mirrors textbox_draw's
+	 * pattern.
+	 */
+	flv_clip old_clip = flv_canvas_get_clip(c);
+	flv_rect content  = (bst.enabled && r.w > 2 && r.h > 2)
+	? flv_rect_make(r.x + 1, r.y + 1, r.w - 2, r.h - 2)
+	: r;
+	flv_clip text_clip = {
+		flv_rect_intersect(old_clip.x, content),
+		flv_rect_intersect(old_clip.y, content)
+	};
+	flv_canvas_set_clip(c, text_clip);
+
 	/* Center the label (using utf8 length for multibyte characters) */
 	int len = flv_utf8_strlen(b->label);
 	int tx  = r.x + (r.w - len) / 2;
 	int ty  = r.y + (r.h / 2);
 	flv_canvas_text(c, tx, ty, b->label, s);
+
+	flv_canvas_set_clip(c, old_clip);
 }
 
 /*

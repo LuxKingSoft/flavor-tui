@@ -117,6 +117,20 @@ static void list_draw(flv_widget *base, flv_canvas *c)
 	 *   column to make room for it.
 	 */
 	int has_bar = l->count > (r.h - 2);
+	/*
+	 * Unlike textbox, the list does not set its own clip. It computes
+	 * text_w and rows mathematically from the rect, and every drawing
+	 * primitive (fill, put) stays inside those bounds. The parent's
+	 * clip already covers the rect (containers set it), so adding a
+	 * second clip here would be redundant and — in the case of a
+	 * parent with per-axis clipping — subtly wrong: the list would
+	 * clip to min(rect, parent_clip) but still compute text_w from
+	 * the un-clipped rect, leaving an "excess" that the canvas
+	 * silently discards. The current approach has no such mismatch.
+	 *
+	 * If X-scroll is ever added, the fix is to offset each column by
+	 * scroll_x and clamp to [0, text_w], NOT to introduce a clip.
+	 */
 	int text_w  = has_bar ? r.w - 1 : r.w;
 	int rows    = r.h - 2;
 
@@ -278,9 +292,13 @@ static int list_handle_mouse(flv_widget *base, flv_mouse_event ev,
 	/* Click */
 	if (ev == FLV_MOUSE_EVENT_CLICK)
 	{
-		if (is_scrollbar) return 0; /* Already handled by scrollbar widget */
-
-			int row = y - l->base.rect.y - 1;
+		/*
+		 * The scrollbar column is not a row: even if the scrollbar didn't
+		 * consume the event (e.g. a click on the track that the scrollbar
+		 * chose to ignore), the list must not treat it as a cursor click.
+		 */
+		if (is_scrollbar) return 0;
+		int row = y - l->base.rect.y - 1;
 		int idx = l->scroll_top + row;
 		if (idx >= 0 && idx < l->count)
 		{
